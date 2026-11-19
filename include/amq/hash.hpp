@@ -1,6 +1,11 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+
+#if !defined(__SIZEOF_INT128__) && defined(_MSC_VER)
+#include <intrin.h>
+#endif
 
 namespace amq
 {
@@ -14,6 +19,31 @@ namespace amq
     return x ^ (x >> 31);
 }
 
+// Lemire's FastRange: maps a uniform 64-bit hash to [0, range) without integer division.
+[[nodiscard]] inline std::size_t fast_range64(uint64_t hash, std::size_t range) noexcept
+{
+#if defined(__SIZEOF_INT128__)
+    __extension__ using uint128_t = unsigned __int128;
+    return static_cast<std::size_t>((static_cast<uint128_t>(hash) * range) >> 64);
+#elif defined(_MSC_VER) && defined(_M_X64)
+    uint64_t high = 0;
+    _umul128(hash, static_cast<uint64_t>(range), &high);
+    return static_cast<std::size_t>(high);
+#else
+    const uint64_t r = static_cast<uint64_t>(range);
+    const uint64_t lo0 = hash & 0xFFFFFFFFULL;
+    const uint64_t hi0 = hash >> 32;
+    const uint64_t lo1 = r & 0xFFFFFFFFULL;
+    const uint64_t hi1 = r >> 32;
+    const uint64_t p00 = lo0 * lo1;
+    const uint64_t p01 = lo0 * hi1;
+    const uint64_t p10 = hi0 * lo1;
+    const uint64_t p11 = hi0 * hi1;
+    const uint64_t mid = (p00 >> 32) + (p01 & 0xFFFFFFFFULL) + (p10 & 0xFFFFFFFFULL);
+    return static_cast<std::size_t>(p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32));
+#endif
+}
+
 // Kirsch-Mitzenmacher technique: generate k distinct hashes from two 64-bit values:
 // g_i(x) = h1(x) + i * h2(x)
 struct HashPair
@@ -23,10 +53,10 @@ struct HashPair
 
     [[nodiscard]] static constexpr HashPair create(uint64_t key) noexcept
     {
-        uint64_t h1 = splitmix64(key);
-        // Salt the second hash to make it independent
-        uint64_t h2 = splitmix64(key ^ 0x517cc1b727220a95ULL);
-        // Ensure h2 is odd so it spans all bucket slots under modular arithmetic
+        const uint64_t h1 = splitmix64(key);
+        // Salt the second hash to keep it independent from h1
+        const uint64_t h2 = splitmix64(key ^ 0x517cc1b727220a95ULL);
+        // Keep h2 odd (coprime with any power-of-2 table size)
         return {h1, h2 | 1ULL};
     }
 

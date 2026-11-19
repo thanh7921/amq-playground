@@ -1,4 +1,6 @@
 build/
+build-debug/
+build-release/
 cmake-build-*/
 .cache/
 compile_commands.json

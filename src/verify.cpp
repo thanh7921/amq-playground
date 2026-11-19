@@ -1,34 +1,36 @@
 #include "amq/bloom_filter.hpp"
+#include "amq/concept.hpp"
 #include "amq/counting_bloom_filter.hpp"
 
-#include <cassert>
+#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <random>
+#include <string_view>
 #include <vector>
 
-void test_standard_bloom_filter()
+template <amq::AMQFilter Filter>
+void verify_basic_amq(std::string_view name, size_t num_items, double target_fpr,
+                      size_t test_queries)
 {
-    constexpr size_t NUM_ITEMS = 100'000;
-    constexpr double TARGET_FPR = 0.01;  // 1%
-    constexpr size_t TEST_QUERIES = 500'000;
-
     std::cout << "========================================\n";
-    std::cout << "  1. Standard Bloom Filter Verification \n";
+    std::cout << "  " << name << " Verification\n";
     std::cout << "========================================\n";
-    std::cout << "Target Items: " << NUM_ITEMS << " | Target FPR: " << TARGET_FPR * 100.0 << "%\n";
+    std::cout << "Target Items: " << num_items << " | Target FPR: " << target_fpr * 100.0 << "%\n";
 
-    amq::StandardBloomFilter sbf(NUM_ITEMS, TARGET_FPR);
+    Filter filter(num_items, target_fpr);
 
-    std::cout << "Allocated Memory: " << sbf.size_in_bytes() << " bytes ("
-              << (static_cast<double>(sbf.size_in_bytes()) * 8.0) / NUM_ITEMS << " bits/item)\n";
-    std::cout << "Computed Hashes (k): " << sbf.num_hashes() << "\n\n";
+    const size_t allocated_bytes = filter.size_in_bytes();
+    std::cout << "Allocated Memory: " << allocated_bytes << " bytes ("
+              << (static_cast<double>(allocated_bytes) * 8.0) / static_cast<double>(num_items)
+              << " bits/item)\n";
+    std::cout << "Computed Hashes (k): " << filter.num_hashes() << "\n\n";
 
     // 1. Generate keys
     std::mt19937_64 rng(1337);
     std::vector<uint64_t> inserted_keys;
-    inserted_keys.reserve(NUM_ITEMS);
-    for (size_t i = 0; i < NUM_ITEMS; ++i)
+    inserted_keys.reserve(num_items);
+    for (size_t i = 0; i < num_items; ++i)
     {
         inserted_keys.push_back(rng());
     }
@@ -36,39 +38,39 @@ void test_standard_bloom_filter()
     // 2. Insert items
     for (uint64_t key : inserted_keys)
     {
-        sbf.insert(key);
+        filter.insert(key);
     }
 
     // 3. Test False Negatives (Must strictly be 0)
     for (uint64_t key : inserted_keys)
     {
-        if (!sbf.contains(key))
+        if (!filter.contains(key))
         {
-            std::cerr << "[FAIL] False negative detected in Standard Bloom Filter for key: " << key
+            std::cerr << "[FAIL] False negative detected in " << name << " for key: " << key
                       << "!\n";
             std::exit(1);
         }
     }
-    std::cout << "[PASS] 0 False Negatives detected across " << NUM_ITEMS << " inserted keys.\n";
+    std::cout << "[PASS] 0 False Negatives detected across " << num_items << " inserted keys.\n";
 
     // 4. Test Empirical False Positives
     std::mt19937_64 rng_disjoint(9999);
     size_t false_positives = 0;
-    for (size_t i = 0; i < TEST_QUERIES; ++i)
+    for (size_t i = 0; i < test_queries; ++i)
     {
-        uint64_t query_key = rng_disjoint();
-        if (sbf.contains(query_key))
+        if (filter.contains(rng_disjoint()))
         {
             false_positives++;
         }
     }
 
-    double empirical_fpr = static_cast<double>(false_positives) / TEST_QUERIES;
-    std::cout << "[INFO] Tested " << TEST_QUERIES << " negative queries.\n";
+    const double empirical_fpr =
+        static_cast<double>(false_positives) / static_cast<double>(test_queries);
+    std::cout << "[INFO] Tested " << test_queries << " negative queries.\n";
     std::cout << "[INFO] Empirical FPR: " << std::fixed << std::setprecision(4)
               << (empirical_fpr * 100.0) << "% (False Positives: " << false_positives << ")\n";
 
-    if (empirical_fpr > TARGET_FPR * 1.5)
+    if (empirical_fpr > target_fpr * 1.5)
     {
         std::cerr << "[WARN] Empirical FPR is higher than theoretical tolerance!\n";
     }
@@ -76,56 +78,60 @@ void test_standard_bloom_filter()
     {
         std::cout << "[PASS] Empirical FPR matches expected probability model.\n";
     }
-    std::cout << std::endl;
+
+    // 5. Test clear() resets state cleanly without freeing backing storage
+    filter.clear();
+    if (filter.size_in_bytes() != allocated_bytes)
+    {
+        std::cerr << "[FAIL] size_in_bytes() changed after clear() in " << name << "!\n";
+        std::exit(1);
+    }
+    for (uint64_t key : inserted_keys)
+    {
+        if (filter.contains(key))
+        {
+            std::cerr << "[FAIL] Stale key found after clear() in " << name << "!\n";
+            std::exit(1);
+        }
+    }
+
+    // Confirm filter remains usable after clear()
+    filter.insert(inserted_keys.front());
+    if (!filter.contains(inserted_keys.front()))
+    {
+        std::cerr << "[FAIL] Re-insertion failed after clear() in " << name << "!\n";
+        std::exit(1);
+    }
+    std::cout << "[PASS] clear() and re-insertion verified.\n\n";
 }
 
-void test_counting_bloom_filter()
+template <amq::DeletableAMQFilter Filter>
+void verify_deletable_amq(std::string_view name, size_t num_items, double target_fpr,
+                          size_t test_queries)
 {
-    constexpr size_t NUM_ITEMS = 50'000;
-    constexpr double TARGET_FPR = 0.01;  // 1%
-    constexpr size_t TEST_QUERIES = 200'000;
-
     std::cout << "========================================\n";
-    std::cout << "  2. Counting Bloom Filter Verification \n";
+    std::cout << "  " << name << " Deletion Verification\n";
     std::cout << "========================================\n";
-    std::cout << "Target Items: " << NUM_ITEMS << " | Target FPR: " << TARGET_FPR * 100.0 << "%\n";
 
-    amq::CountingBloomFilter cbf(NUM_ITEMS, TARGET_FPR);
-
-    std::cout << "Allocated Memory: " << cbf.size_in_bytes() << " bytes ("
-              << (static_cast<double>(cbf.size_in_bytes()) * 8.0) / NUM_ITEMS << " bits/item)\n";
-    std::cout << "Computed Hashes (k): " << cbf.num_hashes() << "\n\n";
+    Filter filter(num_items, target_fpr);
 
     std::mt19937_64 rng(777);
-    std::vector<uint64_t> keys(NUM_ITEMS);
+    std::vector<uint64_t> keys(num_items);
     for (auto &key : keys)
     {
         key = rng();
     }
 
-    // 1. Insert all items
     for (uint64_t key : keys)
     {
-        cbf.insert(key);
+        filter.insert(key);
     }
 
-    // 2. Verify all exist (0 False Negatives)
-    for (uint64_t key : keys)
-    {
-        if (!cbf.contains(key))
-        {
-            std::cerr << "[FAIL] False negative detected in CBF for key: " << key << "!\n";
-            std::exit(1);
-        }
-    }
-    std::cout << "[PASS] 100% of inserted keys recognized (0 false negatives).\n";
-
-    // 3. Test Deletion capability (delete first half of the items)
-    const size_t delete_count = NUM_ITEMS / 2;
+    // 1. Delete first half of the items
+    const size_t delete_count = num_items / 2;
     for (size_t i = 0; i < delete_count; ++i)
     {
-        bool deleted = cbf.remove(keys[i]);
-        if (!deleted)
+        if (!filter.remove(keys[i]))
         {
             std::cerr << "[FAIL] Removal reported false on known-inserted key!\n";
             std::exit(1);
@@ -133,10 +139,10 @@ void test_counting_bloom_filter()
     }
     std::cout << "[PASS] Successfully executed remove() on " << delete_count << " keys.\n";
 
-    // 4. Verify collateral damage check: untouched keys MUST still be present
-    for (size_t i = delete_count; i < NUM_ITEMS; ++i)
+    // 2. Collateral damage check: untouched keys MUST still be present
+    for (size_t i = delete_count; i < num_items; ++i)
     {
-        if (!cbf.contains(keys[i]))
+        if (!filter.contains(keys[i]))
         {
             std::cerr << "[FAIL] Collateral damage! Untouched key went missing: " << keys[i]
                       << "!\n";
@@ -145,41 +151,86 @@ void test_counting_bloom_filter()
     }
     std::cout << "[PASS] Untouched keys remain safely intact.\n";
 
-    // 5. Check ghost presence (deleted items that still test true due to collisions)
+    // 3. Check ghost presence (deleted items still testing true due to collisions)
     size_t ghosts = 0;
     for (size_t i = 0; i < delete_count; ++i)
     {
-        if (cbf.contains(keys[i]))
+        if (filter.contains(keys[i]))
         {
             ghosts++;
         }
     }
     std::cout << "[INFO] Deleted keys still reporting true (residual collisions): " << ghosts
               << " / " << delete_count << " (" << std::fixed << std::setprecision(4)
-              << (static_cast<double>(ghosts) / delete_count) * 100.0 << "%)\n";
+              << (static_cast<double>(ghosts) / static_cast<double>(delete_count)) * 100.0
+              << "%)\n";
 
-    // 6. Test Empirical FPR on completely disjoint set
+    // 4. Empirical FPR on disjoint keys after deletions
     std::mt19937_64 rng_disjoint(4321);
     size_t false_positives = 0;
-    for (size_t i = 0; i < TEST_QUERIES; ++i)
+    uint64_t definite_absent_key = 0;
+    bool found_absent_key = false;
+
+    for (size_t i = 0; i < test_queries; ++i)
     {
-        uint64_t query_key = rng_disjoint();
-        if (cbf.contains(query_key))
+        const uint64_t query_key = rng_disjoint();
+        if (filter.contains(query_key))
         {
             false_positives++;
         }
+        else if (!found_absent_key)
+        {
+            definite_absent_key = query_key;
+            found_absent_key = true;
+        }
     }
 
-    double empirical_fpr = static_cast<double>(false_positives) / TEST_QUERIES;
-    std::cout << "[INFO] Empirical FPR on disjoint keys: " << (empirical_fpr * 100.0)
+    const double empirical_fpr =
+        static_cast<double>(false_positives) / static_cast<double>(test_queries);
+    std::cout << "[INFO] Empirical FPR after deletions: " << (empirical_fpr * 100.0)
               << "% (False Positives: " << false_positives << ")\n";
-    std::cout << "[PASS] CBF functional tests complete.\n\n";
+
+    // 5. Removing an absent key must return false
+    if (found_absent_key && filter.remove(definite_absent_key))
+    {
+        std::cerr << "[FAIL] remove() returned true on an absent key!\n";
+        std::exit(1);
+    }
+
+    // 6. Duplicate insertions + counter saturation edge cases
+    filter.clear();
+    constexpr uint64_t dup_key = 0xDEADBEEFCAFEBABEULL;
+    filter.insert(dup_key);
+    filter.insert(dup_key);
+    if (!filter.remove(dup_key) || !filter.contains(dup_key))
+    {
+        std::cerr << "[FAIL] Duplicate-insert + single-remove failed!\n";
+        std::exit(1);
+    }
+    if (!filter.remove(dup_key))
+    {
+        std::cerr << "[FAIL] Second remove() on duplicate key failed!\n";
+        std::exit(1);
+    }
+
+    constexpr uint64_t sat_key = 0x0123456789ABCDEFULL;
+    for (int i = 0; i < 20; ++i)
+    {
+        filter.insert(sat_key);
+    }
+    if (!filter.remove(sat_key) || !filter.contains(sat_key))
+    {
+        std::cerr << "[FAIL] Sticky counter saturation invariant violated!\n";
+        std::exit(1);
+    }
+    std::cout << "[PASS] Duplicate insertion, absent removal, and saturation checks passed.\n\n";
 }
 
 int main()
 {
-    test_standard_bloom_filter();
-    test_counting_bloom_filter();
+    verify_basic_amq<amq::StandardBloomFilter>("Standard Bloom Filter", 100'000, 0.01, 500'000);
+    verify_basic_amq<amq::CountingBloomFilter>("Counting Bloom Filter", 50'000, 0.01, 200'000);
+    verify_deletable_amq<amq::CountingBloomFilter>("Counting Bloom Filter", 50'000, 0.01, 200'000);
 
     std::cout << "All AMQ verification checks passed successfully!\n";
     return 0;

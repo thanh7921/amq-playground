@@ -5,10 +5,15 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# Option to enable Address & Undefined Behavior Sanitizers
 option(ENABLE_SANITIZERS "Enable Address and Undefined sanitizers" OFF)
+option(ENABLE_NATIVE_ARCH "Enable -march=native for local benchmarking" OFF)
+option(ENABLE_LIBPFM "Enable libpfm hardware performance counters in Google Benchmark" OFF)
 
 set(COMMON_COMPILE_OPTIONS -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
+if (ENABLE_NATIVE_ARCH AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  list(APPEND COMMON_COMPILE_OPTIONS -march=native)
+endif()
+
 if (ENABLE_SANITIZERS)
   list(APPEND COMMON_COMPILE_OPTIONS -fsanitize=address,undefined
          -fno-omit-frame-pointer -g)
@@ -31,6 +36,7 @@ target_link_libraries(verify PRIVATE amq_core)
 include(FetchContent)
 set(BENCHMARK_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
 set(BENCHMARK_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
+set(BENCHMARK_ENABLE_LIBPFM ${ENABLE_LIBPFM} CACHE BOOL "" FORCE)
 
 FetchContent_Declare(
     google_benchmark
