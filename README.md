@@ -6,22 +6,36 @@
 
 ```bash
 # Configure & compile with sanitizers for safety testing
-cmake -B build-debug -DCMAKE_BUILD_TYPE=Debug -DENABLE_SANITIZERS=ON
-cmake --build build-debug -j
+cmake --preset debug
+cmake --build --preset debug -j
 
 # Execute test
-./build-debug/verify
+./build/debug/verify
+```
+
+Or there a Makefile for convenience:
+
+```bash
+make debug
+make verify
 ```
 
 ### B. Run Benchmarks (Release Mode)
 
 ```bash
 # Clean build in Release mode (disable sanitizers for true performance)
-cmake -B build-release -DCMAKE_BUILD_TYPE=Release -DENABLE_SANITIZERS=OFF -DENABLE_NATIVE_ARCH=ON
-cmake --build build-release -j
+cmake --preset release
+cmake --build --preset release -j
 
 # Run the benchmark
-./build-release/bench_amq
+./build/release/bench_amq
+```
+
+Or there a Makefile for convenience:
+
+```bash
+make release
+make bench
 ```
 
 ### C. Run Micro-architectural Profiling (`perf`)
@@ -32,8 +46,8 @@ Measures only the timed benchmark loop without `SetUp()` or process startup nois
 
 ```bash
 # Requires libpfm4-dev installed on the system
-cmake -B build -DCMAKE_BUILD_TYPE=Release -DENABLE_SANITIZERS=OFF -DENABLE_NATIVE_ARCH=ON -DENABLE_LIBPFM=ON
-cmake --build build -j
+cmake --preset release -DENABLE_LIBPFM=ON
+cmake --build --preset release -j
 
 ./build/bench_amq --benchmark_perf_counters=CYCLES,INSTRUCTIONS,L1-DCACHE-LOAD-MISSES,BRANCH-MISSES
 ```
