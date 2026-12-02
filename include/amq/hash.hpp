@@ -63,4 +63,27 @@ struct HashPair
     [[nodiscard]] constexpr uint64_t nth_hash(std::size_t i) const noexcept { return h1 + i * h2; }
 };
 
+// Three independent 64-bit hashes for cache-blocked AMQs:
+// h1 selects the block; (h2, h3) drive Kirsch-Mitzenmacher intra-block probing.
+struct HashTrio
+{
+    uint64_t h1;
+    uint64_t h2;
+    uint64_t h3;
+
+    [[nodiscard]] static constexpr HashTrio create(uint64_t key) noexcept
+    {
+        const uint64_t h1 = splitmix64(key);
+        const uint64_t h2 = splitmix64(key ^ 0x517cc1b727220a95ULL);
+        const uint64_t h3 = splitmix64(key ^ 0x2545f4914f6cdd1dULL);
+        // Keep h3 odd (coprime with power-of-2 block sizes such as 512 bits)
+        return {h1, h2, h3 | 1ULL};
+    }
+
+    [[nodiscard]] constexpr uint64_t nth_intra_hash(std::size_t i) const noexcept
+    {
+        return h2 + i * h3;
+    }
+};
+
 }  // namespace amq

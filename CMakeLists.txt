@@ -28,9 +28,19 @@ if (ENABLE_SANITIZERS)
   target_link_options(amq_core INTERFACE -fsanitize=address,undefined)
 endif()
 
-# 1. Verification executable (Correctness + Empirical FPR)
-add_executable(verify src/verify.cpp)
-target_link_libraries(verify PRIVATE amq_core)
+# 1. Verification tests (Correctness + Empirical FPR via CTest)
+enable_testing()
+
+function(add_amq_test target_name source_file)
+  add_executable(${target_name} ${source_file})
+  target_link_libraries(${target_name} PRIVATE amq_core)
+  add_test(NAME ${target_name} COMMAND ${target_name})
+endfunction()
+
+add_amq_test(test_standard tests/test_standard.cpp)
+add_amq_test(test_blocked  tests/test_blocked.cpp)
+add_amq_test(test_counting tests/test_counting.cpp)
+add_amq_test(test_scalable tests/test_scalable.cpp)
 
 # 2. Benchmarking executable (Google Benchmark via FetchContent)
 include(FetchContent)
@@ -45,6 +55,12 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(google_benchmark)
 
-add_executable(bench_amq bench/bench_amq.cpp)
+add_executable(bench_amq
+    bench/bench_common.cpp
+    bench/bench_standard.cpp
+    bench/bench_blocked.cpp
+    bench/bench_counting.cpp
+    bench/bench_scalable.cpp
+)
 target_link_libraries(bench_amq PRIVATE amq_core benchmark::benchmark
                       benchmark::benchmark_main)

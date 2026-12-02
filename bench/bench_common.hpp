@@ -1,6 +1,6 @@
-#include "amq/bloom_filter.hpp"
+#pragma once
+
 #include "amq/concept.hpp"
-#include "amq/counting_bloom_filter.hpp"
 
 #include <benchmark/benchmark.h>
 
@@ -8,14 +8,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <random>
-#include <unordered_map>
 #include <vector>
 
-namespace
+namespace amq::bench
 {
 
-constexpr double TARGET_FPR = 0.01;
+inline constexpr double TARGET_FPR = 0.01;
 
 struct TestDataset
 {
@@ -23,28 +21,8 @@ struct TestDataset
     std::vector<uint64_t> absent;
 };
 
-// Cache generated key vectors per size so multiple benchmarks don't re-run RNG setup
-const TestDataset &get_test_dataset(size_t num_items)
-{
-    static std::unordered_map<size_t, TestDataset> cache;
-    auto [it, inserted] = cache.try_emplace(num_items);
-    if (inserted)
-    {
-        it->second.present.reserve(num_items);
-        it->second.absent.reserve(num_items);
-
-        std::mt19937_64 rng_present(42);
-        std::mt19937_64 rng_absent(99);
-        for (size_t i = 0; i < num_items; ++i)
-        {
-            it->second.present.push_back(rng_present());
-            it->second.absent.push_back(rng_absent());
-        }
-    }
-    return it->second;
-}
-
-}  // namespace
+// Shared dataset cache across all benchmark translation units
+const TestDataset &get_test_dataset(size_t num_items);
 
 template <amq::AMQFilter Filter>
 class AMQFixture : public benchmark::Fixture
@@ -91,28 +69,8 @@ public:
     }
 };
 
-// --- Lookup Benchmarks (4K to 8M items, spanning L1/L2/L3/DRAM) ---
-
-BENCHMARK_TEMPLATE_DEFINE_F(AMQFixture, Standard_LookupHit, amq::StandardBloomFilter)
-(benchmark::State &state) { run_lookup(state, dataset_->present); }
-BENCHMARK_REGISTER_F(AMQFixture, Standard_LookupHit)->RangeMultiplier(8)->Range(4096, 1 << 23);
-
-BENCHMARK_TEMPLATE_DEFINE_F(AMQFixture, Standard_LookupMiss, amq::StandardBloomFilter)
-(benchmark::State &state) { run_lookup(state, dataset_->absent); }
-BENCHMARK_REGISTER_F(AMQFixture, Standard_LookupMiss)->RangeMultiplier(8)->Range(4096, 1 << 23);
-
-BENCHMARK_TEMPLATE_DEFINE_F(AMQFixture, Counting_LookupHit, amq::CountingBloomFilter)
-(benchmark::State &state) { run_lookup(state, dataset_->present); }
-BENCHMARK_REGISTER_F(AMQFixture, Counting_LookupHit)->RangeMultiplier(8)->Range(4096, 1 << 23);
-
-BENCHMARK_TEMPLATE_DEFINE_F(AMQFixture, Counting_LookupMiss, amq::CountingBloomFilter)
-(benchmark::State &state) { run_lookup(state, dataset_->absent); }
-BENCHMARK_REGISTER_F(AMQFixture, Counting_LookupMiss)->RangeMultiplier(8)->Range(4096, 1 << 23);
-
-// --- Batch Insertion & Deletion Benchmarks (reset per iteration to prevent saturation/drain) ---
-
 template <amq::AMQFilter Filter>
-static void BM_Insert(benchmark::State &state)
+void BM_Insert(benchmark::State &state)
 {
     const auto num_items = static_cast<size_t>(state.range(0));
     const auto &dataset = get_test_dataset(num_items);
@@ -136,11 +94,8 @@ static void BM_Insert(benchmark::State &state)
                             * static_cast<int64_t>(num_items));
 }
 
-BENCHMARK_TEMPLATE(BM_Insert, amq::StandardBloomFilter)->RangeMultiplier(8)->Range(4096, 1 << 23);
-BENCHMARK_TEMPLATE(BM_Insert, amq::CountingBloomFilter)->RangeMultiplier(8)->Range(4096, 1 << 23);
-
 template <amq::DeletableAMQFilter Filter>
-static void BM_Remove(benchmark::State &state)
+void BM_Remove(benchmark::State &state)
 {
     const auto num_items = static_cast<size_t>(state.range(0));
     const auto &dataset = get_test_dataset(num_items);
@@ -169,6 +124,4 @@ static void BM_Remove(benchmark::State &state)
                             * static_cast<int64_t>(num_items));
 }
 
-BENCHMARK_TEMPLATE(BM_Remove, amq::CountingBloomFilter)->RangeMultiplier(8)->Range(4096, 1 << 23);
-
-BENCHMARK_MAIN();
+}  // namespace amq::bench

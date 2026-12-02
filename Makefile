@@ -7,7 +7,7 @@ release:
 	cmake --preset release && cmake --build --preset release -j
 
 verify: debug
-	./build/debug/verify
+	ctest --preset debug
 
 bench: release
 	./build/release/bench_amq

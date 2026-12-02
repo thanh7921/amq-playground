@@ -39,28 +39,11 @@ public:
         num_bits_ = num_words * 64;  // align to 64 bits
     }
 
-    void insert(uint64_t key) noexcept
-    {
-        const HashPair hashes = HashPair::create(key);
-        for (size_t i = 0; i < num_hashes_; ++i)
-        {
-            const size_t bit_idx = fast_range64(hashes.nth_hash(i), num_bits_);
-            bits_[bit_idx >> 6] |= (1ULL << (bit_idx & 63));
-        }
-    }
+    void insert(uint64_t key) noexcept { insert_with_hash(HashPair::create(key)); }
 
     [[nodiscard]] bool contains(uint64_t key) const noexcept
     {
-        const HashPair hashes = HashPair::create(key);
-        for (size_t i = 0; i < num_hashes_; ++i)
-        {
-            const size_t bit_idx = fast_range64(hashes.nth_hash(i), num_bits_);
-            if (!(bits_[bit_idx >> 6] & (1ULL << (bit_idx & 63))))
-            {
-                return false;  // Early exit on first unset bit
-            }
-        }
-        return true;
+        return contains_with_hash(HashPair::create(key));
     }
 
     void clear() noexcept { std::fill(bits_.begin(), bits_.end(), 0ULL); }
@@ -72,6 +55,30 @@ public:
     [[nodiscard]] size_t num_bits() const noexcept { return num_bits_; }
 
 private:
+    friend class ScalableBloomFilter;
+
+    void insert_with_hash(HashPair hashes) noexcept
+    {
+        for (size_t i = 0; i < num_hashes_; ++i)
+        {
+            const size_t bit_idx = fast_range64(hashes.nth_hash(i), num_bits_);
+            bits_[bit_idx >> 6] |= (1ULL << (bit_idx & 63));
+        }
+    }
+
+    [[nodiscard]] bool contains_with_hash(HashPair hashes) const noexcept
+    {
+        for (size_t i = 0; i < num_hashes_; ++i)
+        {
+            const size_t bit_idx = fast_range64(hashes.nth_hash(i), num_bits_);
+            if (!(bits_[bit_idx >> 6] & (1ULL << (bit_idx & 63))))
+            {
+                return false;  // Early exit on first unset bit
+            }
+        }
+        return true;
+    }
+
     size_t num_bits_;
     size_t num_hashes_;
     std::vector<uint64_t> bits_;

@@ -9,8 +9,11 @@
 cmake --preset debug
 cmake --build --preset debug -j
 
-# Execute test
-./build/debug/verify
+# Run all verification tests via CTest (add -j4 for parallel execution)
+ctest --preset debug
+
+# Run a single filter's tests verbosely
+ctest --preset debug -R blocked -V
 ```
 
 Or there a Makefile for convenience:
