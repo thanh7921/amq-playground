@@ -55,7 +55,9 @@ public:
     [[nodiscard]] size_t num_bits() const noexcept { return num_bits_; }
 
 private:
+    // need these to make being wrap by scalable and dynamic BF easier
     friend class ScalableBloomFilter;
+    friend class DynamicBloomFilter;
 
     void insert_with_hash(HashPair hashes) noexcept
     {

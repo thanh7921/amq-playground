@@ -41,6 +41,7 @@ add_amq_test(test_standard tests/test_standard.cpp)
 add_amq_test(test_blocked  tests/test_blocked.cpp)
 add_amq_test(test_counting tests/test_counting.cpp)
 add_amq_test(test_scalable tests/test_scalable.cpp)
+add_amq_test(test_dynamic  tests/test_dynamic.cpp)
 
 # 2. Benchmarking executable (Google Benchmark via FetchContent)
 include(FetchContent)
@@ -61,6 +62,7 @@ add_executable(bench_amq
     bench/bench_blocked.cpp
     bench/bench_counting.cpp
     bench/bench_scalable.cpp
+    bench/bench_dynamic.cpp
 )
 target_link_libraries(bench_amq PRIVATE amq_core benchmark::benchmark
                       benchmark::benchmark_main)
