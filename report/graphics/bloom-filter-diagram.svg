@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 420" width="880" height="420" font-family="Inter, 'Helvetica Neue', Arial, sans-serif">
+  <defs>
+    <marker id="bf-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#2563eb"/>
+    </marker>
+    <marker id="bf-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#0d9488"/>
+    </marker>
+  </defs>
+
+  <rect width="880" height="420" fill="#ffffff"/>
+
+  <!-- Panel (a): Standard BF -->
+  <rect x="18" y="14" width="844" height="190" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="34" y="34" fill="#1e293b" font-size="12.5" font-weight="700">(a) Standard Bloom Filter  (m = 12 bits, k = 3 hash functions)</text>
+
+  <!-- Key x and y pills -->
+  <rect x="38" y="54" width="54" height="28" rx="6" fill="#dbeafe" stroke="#2563eb" stroke-width="1.3"/>
+  <text x="65" y="72" text-anchor="middle" fill="#1e3a8a" font-size="12" font-weight="700">key x</text>
+  <text x="102" y="72" fill="#1d4ed8" font-size="10.2" font-family="monospace">h(x) = {1, 4, 9}</text>
+
+  <rect x="38" y="114" width="54" height="28" rx="6" fill="#ccfbf1" stroke="#0d9488" stroke-width="1.3"/>
+  <text x="65" y="132" text-anchor="middle" fill="#115e59" font-size="12" font-weight="700">key y</text>
+  <text x="102" y="132" fill="#0f766e" font-size="10.2" font-family="monospace">h(y) = {4, 7, 10}</text>
+
+  <!-- Curved arrows ABOVE for x -> indices 1, 4, 9 -->
+  <path d="M 220 62 C 260 36, 330 36, 352 74" stroke="#2563eb" stroke-width="1.4" fill="none" marker-end="url(#bf-blue)"/>
+  <path d="M 220 62 C 300 32, 450 32, 484 74" stroke="#2563eb" stroke-width="1.4" fill="none" marker-end="url(#bf-blue)"/>
+  <path d="M 220 62 C 390 22, 650 22, 704 74" stroke="#2563eb" stroke-width="1.4" fill="none" marker-end="url(#bf-blue)"/>
+
+  <!-- Curved arrows BELOW for y -> indices 4, 7, 10 -->
+  <path d="M 220 132 C 290 162, 450 162, 484 121" stroke="#0d9488" stroke-width="1.4" fill="none" marker-end="url(#bf-teal)"/>
+  <path d="M 220 132 C 350 168, 570 168, 616 121" stroke="#0d9488" stroke-width="1.4" fill="none" marker-end="url(#bf-teal)"/>
+  <path d="M 220 132 C 410 176, 700 176, 748 121" stroke="#0d9488" stroke-width="1.4" fill="none" marker-end="url(#bf-teal)"/>
+
+  <!-- Bit Array B[0..11], x0=286, w=44, y=76, h=42 -->
+  <g transform="translate(286, 76)">
+    <!-- 0 -->
+    <rect x="0" y="0" width="44" height="42" fill="#ffffff" stroke="#64748b" stroke-width="1"/>
+    <text x="6" y="12" fill="#94a3b8" font-size="8.5">0</text>
+    <text x="22" y="30" text-anchor="middle" fill="#64748b" font-size="14" font-weight="600" font-family="monospace">0</text>
+    <!-- 1 (x) -->
+    <rect x="44" y="0" width="44" height="42" fill="#dbeafe" stroke="#2563eb" stroke-width="1.2"/>
+    <text x="50" y="12" fill="#3b82f6" font-size="8.5">1</text>
+    <text x="66" y="30" text-anchor="middle" fill="#1e3a8a" font-size="14" font-weight="700" font-family="monospace">1</text>
+    <!-- 2 -->
+    <rect x="88" y="0" width="44" height="42" fill="#ffffff" stroke="#64748b" stroke-width="1"/>
+    <text x="94" y="12" fill="#94a3b8" font-size="8.5">2</text>
+    <text x="110" y="30" text-anchor="middle" fill="#64748b" font-size="14" font-weight="600" font-family="monospace">0</text>
+    <!-- 3 -->
+    <rect x="132" y="0" width="44" height="42" fill="#ffffff" stroke="#64748b" stroke-width="1"/>
+    <text x="138" y="12" fill="#94a3b8" font-size="8.5">3</text>
+    <text x="154" y="30" text-anchor="middle" fill="#64748b" font-size="14" font-weight="600" font-family="monospace">0</text>
+    <!-- 4 (collision) -->
+    <rect x="176" y="0" width="44" height="42" fill="#fef3c7" stroke="#d97706" stroke-width="1.8"/>
+    <text x="182" y="12" fill="#b45309" font-size="8.5" font-weight="700">4</text>
+    <text x="198" y="30" text-anchor="middle" fill="#92400e" font-size="14" font-weight="700" font-family="monospace">1*</text>
+    <!-- 5 -->
+    <rect x="220" y="0" width="44" height="42" fill="#ffffff" stroke="#64748b" stroke-width="1"/>
+    <text x="226" y="12" fill="#94a3b8" font-size="8.5">5</text>
+    <text x="242" y="30" text-anchor="middle" fill="#64748b" font-size="14" font-weight="600" font-family="monospace">0</text>
+    <!-- 6 -->
+    <rect x="264" y="0" width="44" height="42" fill="#ffffff" stroke="#64748b" stroke-width="1"/>
+    <text x="270" y="12" fill="#94a3b8" font-size="8.5">6</text>
+    <text x="286" y="30" text-anchor="middle" fill="#64748b" font-size="14" font-weight="600" font-family="monospace">0</text>
+    <!-- 7 (y) -->
+    <rect x="308" y="0" width="44" height="42" fill="#ccfbf1" stroke="#0d9488" stroke-width="1.2"/>
+    <text x="314" y="12" fill="#0f766e" font-size="8.5">7</text>
+    <text x="330" y="30" text-anchor="middle" fill="#115e59" font-size="14" font-weight="700" font-family="monospace">1</text>
+    <!-- 8 -->
+    <rect x="352" y="0" width="44" height="42" fill="#ffffff" stroke="#64748b" stroke-width="1"/>
+    <text x="358" y="12" fill="#94a3b8" font-size="8.5">8</text>
+    <text x="374" y="30" text-anchor="middle" fill="#64748b" font-size="14" font-weight="600" font-family="monospace">0</text>
+    <!-- 9 (x) -->
+    <rect x="396" y="0" width="44" height="42" fill="#dbeafe" stroke="#2563eb" stroke-width="1.2"/>
+    <text x="402" y="12" fill="#3b82f6" font-size="8.5">9</text>
+    <text x="418" y="30" text-anchor="middle" fill="#1e3a8a" font-size="14" font-weight="700" font-family="monospace">1</text>
+    <!-- 10 (y) -->
+    <rect x="440" y="0" width="44" height="42" fill="#ccfbf1" stroke="#0d9488" stroke-width="1.2"/>
+    <text x="446" y="12" fill="#0f766e" font-size="8.5">10</text>
+    <text x="462" y="30" text-anchor="middle" fill="#115e59" font-size="14" font-weight="700" font-family="monospace">1</text>
+    <!-- 11 -->
+    <rect x="484" y="0" width="44" height="42" fill="#ffffff" stroke="#64748b" stroke-width="1"/>
+    <text x="490" y="12" fill="#94a3b8" font-size="8.5">11</text>
+    <text x="506" y="30" text-anchor="middle" fill="#64748b" font-size="14" font-weight="600" font-family="monospace">0</text>
+  </g>
+
+  <!-- Annotations inside Panel (a) -->
+  <text x="34" y="182" fill="#b45309" font-size="10">*Collision at bit 4: clearing it to delete x breaks membership for y (false negative).</text>
+  <text x="846" y="182" text-anchor="end" fill="#475569" font-size="10">False positive: query z with h(z) = {1, 7, 10} sees all 1s.</text>
+
+  <!-- Panel (b): Blocked BF -->
+  <rect x="18" y="220" width="410" height="184" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="34" y="241" fill="#1e293b" font-size="12.2" font-weight="700">(b) Blocked BF  (Single Cache-Line Block)</text>
+
+  <rect x="40" y="294" width="54" height="28" rx="6" fill="#dbeafe" stroke="#2563eb" stroke-width="1.3"/>
+  <text x="67" y="312" text-anchor="middle" fill="#1e3a8a" font-size="11.5" font-weight="700">key x</text>
+
+  <path d="M 94 308 L 154 308" stroke="#2563eb" stroke-width="1.4" marker-end="url(#bf-blue)"/>
+  <text x="124" y="299" text-anchor="middle" fill="#1d4ed8" font-size="9" font-family="monospace">h_blk(x)</text>
+
+  <!-- 3 cache-line blocks -->
+  <g transform="translate(162, 258)">
+    <!-- Block 0 -->
+    <rect x="0" y="0" width="240" height="24" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+    <text x="12" y="15" fill="#94a3b8" font-size="9">Block 0 (512 b)</text>
+    <text x="148" y="15" fill="#cbd5e1" font-size="10" font-family="monospace">0 1 0 0 1 0 0 0 ...</text>
+
+    <!-- Block 1 (selected!) -->
+    <rect x="0" y="36" width="240" height="36" rx="4" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+    <text x="10" y="51" fill="#1e3a8a" font-size="9.5" font-weight="700">Block 1 (512 b)</text>
+    <text x="10" y="64" fill="#3b82f6" font-size="8.3">All k = 3 probes here</text>
+
+    <!-- Mini bits inside Block 1 -->
+    <g transform="translate(116, 43)">
+      <rect x="0" y="0" width="14" height="21" fill="#ffffff" stroke="#93c5fd"/><text x="7" y="14" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#64748b">0</text>
+      <rect x="14" y="0" width="14" height="21" fill="#bfdbfe" stroke="#2563eb"/><text x="21" y="14" text-anchor="middle" font-size="9.5" font-weight="700" font-family="monospace" fill="#1e3a8a">1</text>
+      <rect x="28" y="0" width="14" height="21" fill="#ffffff" stroke="#93c5fd"/><text x="35" y="14" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#64748b">0</text>
+      <rect x="42" y="0" width="14" height="21" fill="#bfdbfe" stroke="#2563eb"/><text x="49" y="14" text-anchor="middle" font-size="9.5" font-weight="700" font-family="monospace" fill="#1e3a8a">1</text>
+      <rect x="56" y="0" width="14" height="21" fill="#ffffff" stroke="#93c5fd"/><text x="63" y="14" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#64748b">0</text>
+      <rect x="70" y="0" width="14" height="21" fill="#ffffff" stroke="#93c5fd"/><text x="77" y="14" text-anchor="middle" font-size="9.5" font-weight="monospace" fill="#64748b">0</text>
+      <rect x="84" y="0" width="14" height="21" fill="#bfdbfe" stroke="#2563eb"/><text x="91" y="14" text-anchor="middle" font-size="9.5" font-weight="700" font-family="monospace" fill="#1e3a8a">1</text>
+      <rect x="98" y="0" width="14" height="21" fill="#ffffff" stroke="#93c5fd"/><text x="105" y="14" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#64748b">0</text>
+    </g>
+
+    <!-- Block 2 -->
+    <rect x="0" y="84" width="240" height="24" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+    <text x="12" y="99" fill="#94a3b8" font-size="9">Block 2 (512 b)</text>
+    <text x="148" y="99" fill="#cbd5e1" font-size="10" font-family="monospace">0 0 1 0 0 1 0 1 ...</text>
+  </g>
+
+  <text x="34" y="388" fill="#475569" font-size="9.8">At most 1 DRAM cache miss per query (vs. up to k); higher FPR variance.</text>
+
+  <!-- Panel (c): Counting BF -->
+  <rect x="452" y="220" width="410" height="184" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="468" y="241" fill="#1e293b" font-size="12.2" font-weight="700">(c) Counting BF  (4-bit Counters for Safe Delete)</text>
+
+  <!-- 12 counters mirroring panel (a), x0=477, w=30, total=360 -->
+  <g transform="translate(477, 274)">
+    <rect x="0" y="0" width="30" height="40" fill="#ffffff" stroke="#64748b"/><text x="15" y="11" text-anchor="middle" fill="#94a3b8" font-size="8">0</text><text x="15" y="29" text-anchor="middle" fill="#64748b" font-size="13" font-family="monospace">0</text>
+    <rect x="30" y="0" width="30" height="40" fill="#dbeafe" stroke="#2563eb"/><text x="45" y="11" text-anchor="middle" fill="#3b82f6" font-size="8">1</text><text x="45" y="29" text-anchor="middle" fill="#1e3a8a" font-size="13" font-weight="700" font-family="monospace">1</text>
+    <rect x="60" y="0" width="30" height="40" fill="#ffffff" stroke="#64748b"/><text x="75" y="11" text-anchor="middle" fill="#94a3b8" font-size="8">2</text><text x="75" y="29" text-anchor="middle" fill="#64748b" font-size="13" font-family="monospace">0</text>
+    <rect x="90" y="0" width="30" height="40" fill="#ffffff" stroke="#64748b"/><text x="105" y="11" text-anchor="middle" fill="#94a3b8" font-size="8">3</text><text x="105" y="29" text-anchor="middle" fill="#64748b" font-size="13" font-family="monospace">0</text>
+    <rect x="120" y="0" width="30" height="40" fill="#fef3c7" stroke="#d97706" stroke-width="1.8"/><text x="135" y="11" text-anchor="middle" fill="#b45309" font-size="8" font-weight="700">4</text><text x="135" y="29" text-anchor="middle" fill="#92400e" font-size="13" font-weight="700" font-family="monospace">2</text>
+    <rect x="150" y="0" width="30" height="40" fill="#ffffff" stroke="#64748b"/><text x="165" y="11" text-anchor="middle" fill="#94a3b8" font-size="8">5</text><text x="165" y="29" text-anchor="middle" fill="#64748b" font-size="13" font-family="monospace">0</text>
+    <rect x="180" y="0" width="30" height="40" fill="#ffffff" stroke="#64748b"/><text x="195" y="11" text-anchor="middle" fill="#94a3b8" font-size="8">6</text><text x="195" y="29" text-anchor="middle" fill="#64748b" font-size="13" font-family="monospace">0</text>
+    <rect x="210" y="0" width="30" height="40" fill="#ccfbf1" stroke="#0d9488"/><text x="225" y="11" text-anchor="middle" fill="#0f766e" font-size="8">7</text><text x="225" y="29" text-anchor="middle" fill="#115e59" font-size="13" font-weight="700" font-family="monospace">1</text>
+    <rect x="240" y="0" width="30" height="40" fill="#ffffff" stroke="#64748b"/><text x="255" y="11" text-anchor="middle" fill="#94a3b8" font-size="8">8</text><text x="255" y="29" text-anchor="middle" fill="#64748b" font-size="13" font-family="monospace">0</text>
+    <rect x="270" y="0" width="30" height="40" fill="#dbeafe" stroke="#2563eb"/><text x="285" y="11" text-anchor="middle" fill="#3b82f6" font-size="8">9</text><text x="285" y="29" text-anchor="middle" fill="#1e3a8a" font-size="13" font-weight="700" font-family="monospace">1</text>
+    <rect x="300" y="0" width="30" height="40" fill="#ccfbf1" stroke="#0d9488"/><text x="315" y="11" text-anchor="middle" fill="#0f766e" font-size="8">10</text><text x="315" y="29" text-anchor="middle" fill="#115e59" font-size="13" font-weight="700" font-family="monospace">1</text>
+    <rect x="330" y="0" width="30" height="40" fill="#ffffff" stroke="#64748b"/><text x="345" y="11" text-anchor="middle" fill="#94a3b8" font-size="8">11</text><text x="345" y="29" text-anchor="middle" fill="#64748b" font-size="13" font-family="monospace">0</text>
+  </g>
+
+  <!-- Callout pointing to counter 4 -->
+  <path d="M 612 316 L 612 340" stroke="#d97706" stroke-width="1.3"/>
+  <rect x="526" y="340" width="172" height="24" rx="4" fill="#fef3c7" stroke="#f59e0b" stroke-width="1"/>
+  <text x="612" y="356" text-anchor="middle" fill="#92400e" font-size="9.5" font-weight="600">delete(x): 2 → 1 (y stays present)</text>
+
+  <text x="468" y="388" fill="#475569" font-size="9.8">Enables deletion at ~4× standard BF space (4-bit counters; fixed capacity).</text>
+</svg>

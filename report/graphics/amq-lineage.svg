@@ -1,0 +1,203 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" font-family="Inter, 'Helvetica Neue', Arial, sans-serif">
+  <defs>
+    <marker id="lin-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#475569"/>
+    </marker>
+    <marker id="lin-arr-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#7c3aed"/>
+    </marker>
+  </defs>
+
+  <rect width="960" height="540" fill="#ffffff"/>
+
+  <!-- Root Node -->
+  <rect x="350" y="18" width="260" height="44" rx="8" fill="#1e293b"/>
+  <text x="480" y="37" text-anchor="middle" fill="#ffffff" font-size="13.5" font-weight="700">AMQ Filters</text>
+  <text x="480" y="53" text-anchor="middle" fill="#cbd5e1" font-size="10">Zero false negatives · Bounded FPR ε</text>
+
+  <!-- Root Connectors to Columns -->
+  <path d="M 480 62 L 480 78 M 130 78 L 852 78" stroke="#64748b" stroke-width="1.4" fill="none"/>
+  <line x1="130" y1="78" x2="130" y2="95" stroke="#64748b" stroke-width="1.4" marker-end="url(#lin-arr)"/>
+  <line x1="380" y1="78" x2="380" y2="95" stroke="#64748b" stroke-width="1.4" marker-end="url(#lin-arr)"/>
+  <line x1="630" y1="78" x2="630" y2="95" stroke="#64748b" stroke-width="1.4" marker-end="url(#lin-arr)"/>
+  <line x1="852" y1="78" x2="852" y2="95" stroke="#64748b" stroke-width="1.4" marker-end="url(#lin-arr)"/>
+
+  <!-- Column 1: Bloom Lineage -->
+  <rect x="20" y="96" width="220" height="32" rx="6" fill="#2563eb"/>
+  <text x="130" y="116" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="700">Bloom Lineage (Bit-Array)</text>
+
+  <rect x="16" y="134" width="228" height="352" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+
+  <rect x="45" y="144" width="170" height="38" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.2" stroke-dasharray="5,3"/>
+  <text x="130" y="161" text-anchor="middle" fill="#1e3a8a" font-size="11.5" font-weight="600">Standard BF (1970)</text>
+  <text x="130" y="175" text-anchor="middle" fill="#3b82f6" font-size="9.5">Insert-only · O(k)</text>
+
+  <!-- Bloom connectors -->
+  <path d="M 130 182 L 130 322 M 74 193 L 186 193" stroke="#64748b" stroke-width="1.2" fill="none"/>
+  <line x1="74" y1="193" x2="74" y2="205" stroke="#64748b" stroke-width="1.2" marker-end="url(#lin-arr)"/>
+  <line x1="186" y1="193" x2="186" y2="205" stroke="#64748b" stroke-width="1.2" marker-end="url(#lin-arr)"/>
+
+  <rect x="25" y="206" width="98" height="42" rx="5" fill="#eff6ff" stroke="#2563eb" stroke-width="1.2" stroke-dasharray="5,3"/>
+  <text x="74" y="224" text-anchor="middle" fill="#1e3a8a" font-size="10.8" font-weight="600">Blocked BF</text>
+  <text x="74" y="238" text-anchor="middle" fill="#3b82f6" font-size="9">(2009) · 1 line</text>
+
+  <rect x="137" y="206" width="98" height="42" rx="5" fill="#eff6ff" stroke="#2563eb" stroke-width="1.2" stroke-dasharray="5,3"/>
+  <text x="186" y="224" text-anchor="middle" fill="#1e3a8a" font-size="10.8" font-weight="600">Counting BF</text>
+  <text x="186" y="238" text-anchor="middle" fill="#3b82f6" font-size="9">(2000) · Delete</text>
+
+  <line x1="186" y1="248" x2="186" y2="266" stroke="#64748b" stroke-width="1.2" marker-end="url(#lin-arr)"/>
+  <rect x="137" y="267" width="98" height="42" rx="5" fill="#eff6ff" stroke="#2563eb" stroke-width="1.2" stroke-dasharray="5,3"/>
+  <text x="186" y="285" text-anchor="middle" fill="#1e3a8a" font-size="10.8" font-weight="600">d-left CBF</text>
+  <text x="186" y="299" text-anchor="middle" fill="#3b82f6" font-size="9">(2006) · HT-based</text>
+
+  <path d="M 74 322 L 186 322" stroke="#64748b" stroke-width="1.2" fill="none"/>
+  <line x1="74" y1="322" x2="74" y2="335" stroke="#64748b" stroke-width="1.2" marker-end="url(#lin-arr)"/>
+  <line x1="186" y1="322" x2="186" y2="335" stroke="#64748b" stroke-width="1.2" marker-end="url(#lin-arr)"/>
+  <line x1="130" y1="322" x2="130" y2="399" stroke="#64748b" stroke-width="1.2" marker-end="url(#lin-arr)"/>
+  <circle cx="130" cy="322" r="2.5" fill="#475569"/>
+
+  <rect x="25" y="336" width="98" height="44" rx="5" fill="#dbeafe" stroke="#1d4ed8" stroke-width="2.1"/>
+  <text x="74" y="354" text-anchor="middle" fill="#1e3a8a" font-size="10.8" font-weight="600">Dynamic BF</text>
+  <text x="74" y="368" text-anchor="middle" fill="#1e40af" font-size="9">(2010) · Chain</text>
+
+  <rect x="137" y="336" width="98" height="44" rx="5" fill="#dbeafe" stroke="#1d4ed8" stroke-width="2.1"/>
+  <text x="186" y="354" text-anchor="middle" fill="#1e3a8a" font-size="10.8" font-weight="600">Scalable BF</text>
+  <text x="186" y="368" text-anchor="middle" fill="#1e40af" font-size="9">(2007) · Bounded ε</text>
+
+  <rect x="46" y="400" width="168" height="44" rx="5" fill="#dbeafe" stroke="#2563eb" stroke-width="1.3"/>
+  <text x="130" y="418" text-anchor="middle" fill="#1e3a8a" font-size="10.8" font-weight="600">Elastic BF (2022)</text>
+  <text x="130" y="432" text-anchor="middle" fill="#1e40af" font-size="9">BF + aux. elastic fingerprints</text>
+
+  <rect x="25" y="456" width="210" height="22" rx="4" fill="#dbeafe"/>
+  <text x="130" y="471" text-anchor="middle" fill="#1e3a8a" font-size="9.2" font-weight="600">Hard to combine R1 + R2 compactly</text>
+
+  <!-- Column 2: Cuckoo Lineage -->
+  <rect x="270" y="96" width="220" height="32" rx="6" fill="#059669"/>
+  <text x="380" y="116" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="700">Cuckoo Lineage (Partial-Key)</text>
+
+  <rect x="266" y="134" width="228" height="352" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+
+  <rect x="295" y="144" width="170" height="38" rx="6" fill="#ecfdf5" stroke="#059669" stroke-width="1.2" stroke-dasharray="5,3"/>
+  <text x="380" y="161" text-anchor="middle" fill="#064e3b" font-size="11.5" font-weight="600">Cuckoo Filter (2014)</text>
+  <text x="380" y="175" text-anchor="middle" fill="#047857" font-size="9.5">2 buckets · XOR · Delete</text>
+
+  <path d="M 380 182 L 380 284 M 324 193 L 436 193" stroke="#64748b" stroke-width="1.2" fill="none"/>
+  <line x1="324" y1="193" x2="324" y2="205" stroke="#64748b" stroke-width="1.2" marker-end="url(#lin-arr)"/>
+  <line x1="436" y1="193" x2="436" y2="205" stroke="#64748b" stroke-width="1.2" marker-end="url(#lin-arr)"/>
+
+  <rect x="275" y="206" width="98" height="42" rx="5" fill="#ecfdf5" stroke="#059669" stroke-width="1.2" stroke-dasharray="5,3"/>
+  <text x="324" y="224" text-anchor="middle" fill="#064e3b" font-size="10.8" font-weight="600">Morton Filter</text>
+  <text x="324" y="238" text-anchor="middle" fill="#047857" font-size="9">(2018) · Compressed</text>
+
+  <rect x="387" y="206" width="98" height="42" rx="5" fill="#ecfdf5" stroke="#059669" stroke-width="1.2" stroke-dasharray="5,3"/>
+  <text x="436" y="224" text-anchor="middle" fill="#064e3b" font-size="10.8" font-weight="600">Vacuum Filter</text>
+  <text x="436" y="238" text-anchor="middle" fill="#047857" font-size="9">(2019) · Local range</text>
+
+  <path d="M 324 284 L 436 284" stroke="#64748b" stroke-width="1.2" fill="none"/>
+  <circle cx="380" cy="284" r="2.5" fill="#475569"/>
+  <line x1="324" y1="284" x2="324" y2="300" stroke="#64748b" stroke-width="1.2" marker-end="url(#lin-arr)"/>
+  <line x1="436" y1="284" x2="436" y2="300" stroke="#64748b" stroke-width="1.2" marker-end="url(#lin-arr)"/>
+
+  <rect x="275" y="301" width="98" height="44" rx="5" fill="#d1fae5" stroke="#047857" stroke-width="2.1"/>
+  <text x="324" y="319" text-anchor="middle" fill="#064e3b" font-size="10.8" font-weight="600">Dynamic CF</text>
+  <text x="324" y="333" text-anchor="middle" fill="#065f46" font-size="9">(2017) · Chain O(c)</text>
+
+  <line x1="324" y1="345" x2="324" y2="369" stroke="#64748b" stroke-width="1.2" marker-end="url(#lin-arr)"/>
+  <rect x="275" y="370" width="98" height="44" rx="5" fill="#d1fae5" stroke="#047857" stroke-width="2.1"/>
+  <text x="324" y="388" text-anchor="middle" fill="#064e3b" font-size="10.8" font-weight="600">Log. DCF</text>
+  <text x="324" y="402" text-anchor="middle" fill="#065f46" font-size="9">(2021) · Prefix tree</text>
+
+  <rect x="387" y="301" width="98" height="44" rx="5" fill="#d1fae5" stroke="#047857" stroke-width="2.1"/>
+  <text x="436" y="319" text-anchor="middle" fill="#064e3b" font-size="10.8" font-weight="600">Bamboo Filter</text>
+  <text x="436" y="333" text-anchor="middle" fill="#065f46" font-size="9">(2022) · Mini-filter</text>
+
+  <rect x="387" y="357" width="98" height="32" rx="4" fill="#ffffff" stroke="#a7f3d0" stroke-width="1"/>
+  <text x="436" y="371" text-anchor="middle" fill="#065f46" font-size="8.6">Partial-key linear</text>
+  <text x="436" y="382" text-anchor="middle" fill="#065f46" font-size="8.6">hashing · smooth</text>
+
+  <rect x="275" y="456" width="210" height="22" rx="4" fill="#d1fae5"/>
+  <text x="380" y="471" text-anchor="middle" fill="#064e3b" font-size="9.2" font-weight="600">Delete + fine-grained resizing</text>
+
+  <!-- Column 3: Quotient Lineage -->
+  <rect x="520" y="96" width="220" height="32" rx="6" fill="#d97706"/>
+  <text x="630" y="116" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="700">Quotient Lineage (Metadata)</text>
+
+  <rect x="516" y="134" width="228" height="352" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+
+  <rect x="540" y="144" width="180" height="38" rx="6" fill="#fef3c7" stroke="#d97706" stroke-width="1.3"/>
+  <text x="630" y="161" text-anchor="middle" fill="#78350f" font-size="11.5" font-weight="600">Quotient Filter (2012)</text>
+  <text x="630" y="175" text-anchor="middle" fill="#b45309" font-size="9.5">q + r split · 3 meta bits</text>
+
+  <path d="M 630 182 L 630 296 M 574 193 L 686 193" stroke="#64748b" stroke-width="1.2" fill="none"/>
+  <line x1="574" y1="193" x2="574" y2="205" stroke="#64748b" stroke-width="1.2" marker-end="url(#lin-arr)"/>
+  <line x1="686" y1="193" x2="686" y2="205" stroke="#64748b" stroke-width="1.2" marker-end="url(#lin-arr)"/>
+
+  <rect x="525" y="206" width="98" height="42" rx="5" fill="#fef3c7" stroke="#d97706" stroke-width="1.3"/>
+  <text x="574" y="224" text-anchor="middle" fill="#78350f" font-size="10.8" font-weight="600">CQF / RSQF</text>
+  <text x="574" y="238" text-anchor="middle" fill="#b45309" font-size="9">(2017) · 2.125 meta</text>
+
+  <rect x="637" y="206" width="98" height="42" rx="5" fill="#fffbeb" stroke="#d97706" stroke-width="1.2" stroke-dasharray="5,3"/>
+  <text x="686" y="224" text-anchor="middle" fill="#78350f" font-size="10.8" font-weight="600">Vector QF</text>
+  <text x="686" y="238" text-anchor="middle" fill="#b45309" font-size="9">(2021) · SIMD</text>
+
+  <line x1="630" y1="290" x2="630" y2="299" stroke="#64748b" stroke-width="1.2" marker-end="url(#lin-arr)"/>
+  <rect x="540" y="300" width="180" height="46" rx="5" fill="#fde68a" stroke="#b45309" stroke-width="2.1"/>
+  <text x="630" y="319" text-anchor="middle" fill="#78350f" font-size="11.2" font-weight="600">InfiniFilter (2023)</text>
+  <text x="630" y="334" text-anchor="middle" fill="#92400e" font-size="9">Var.-len FP + sec. chain</text>
+
+  <line x1="630" y1="346" x2="630" y2="371" stroke="#64748b" stroke-width="1.2" marker-end="url(#lin-arr)"/>
+  <rect x="540" y="372" width="180" height="46" rx="5" fill="#fde68a" stroke="#b45309" stroke-width="2.1"/>
+  <text x="630" y="391" text-anchor="middle" fill="#78350f" font-size="11.2" font-weight="600">Aleph Filter (2024)</text>
+  <text x="630" y="406" text-anchor="middle" fill="#92400e" font-size="9">Unified table · O(1) all ops</text>
+
+  <rect x="525" y="456" width="210" height="22" rx="4" fill="#fef3c7"/>
+  <text x="630" y="471" text-anchor="middle" fill="#78350f" font-size="9.2" font-weight="600">Stable FPR + O(1) unbounded growth</text>
+
+  <!-- Column 4: Context & Unified -->
+  <rect x="770" y="96" width="165" height="32" rx="6" fill="#475569"/>
+  <text x="852" y="116" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="700">Context &amp; Unified</text>
+
+  <rect x="766" y="134" width="173" height="352" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+
+  <rect x="776" y="144" width="153" height="62" rx="6" fill="#ffffff" stroke="#64748b" stroke-width="1.3" stroke-dasharray="2,3"/>
+  <text x="852" y="162" text-anchor="middle" fill="#334155" font-size="10.8" font-weight="700">Static (Immutable)</text>
+  <text x="852" y="179" text-anchor="middle" fill="#475569" font-size="9.5">XOR (2020) · Ribbon (2021)</text>
+  <text x="852" y="193" text-anchor="middle" fill="#475569" font-size="9.5">Binary Fuse (2022)</text>
+
+  <rect x="776" y="218" width="153" height="44" rx="5" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2" stroke-dasharray="5,3"/>
+  <text x="852" y="236" text-anchor="middle" fill="#334155" font-size="10.8" font-weight="600">Prefix Filter (2022)</text>
+  <text x="852" y="251" text-anchor="middle" fill="#475569" font-size="9">Insert-only · hybrid</text>
+
+  <!-- Unified framework -->
+  <rect x="776" y="314" width="153" height="62" rx="6" fill="#ede9fe" stroke="#7c3aed" stroke-width="2.1"/>
+  <text x="852" y="333" text-anchor="middle" fill="#4c1d95" font-size="10.8" font-weight="700">Dynamic Flat Filter</text>
+  <text x="852" y="347" text-anchor="middle" fill="#5b21b6" font-size="9">(2026) · Unified framework</text>
+  <text x="852" y="362" text-anchor="middle" fill="#6d28d9" font-size="8.9">Segments + lookup table</text>
+
+  <!-- Cross-reference arrow from CF/QF cores to DFF -->
+  <path d="M 744 345 L 774 345" stroke="#7c3aed" stroke-width="1.4" stroke-dasharray="4,2" marker-end="url(#lin-arr-purple)"/>
+  <text x="852" y="303" text-anchor="middle" fill="#6d28d9" font-size="8.9" font-style="italic">wraps CF / QF cores</text>
+
+  <rect x="776" y="394" width="153" height="46" rx="5" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="852" y="411" text-anchor="middle" fill="#334155" font-size="9.2" font-weight="600">Lower Bounds</text>
+  <text x="852" y="424" text-anchor="middle" fill="#475569" font-size="8.6">Carter '78 · Lovett '13</text>
+  <text x="852" y="435" text-anchor="middle" fill="#475569" font-size="8.6">Pagh '13 · Kuszmaul '24</text>
+
+  <rect x="776" y="456" width="153" height="22" rx="4" fill="#ede9fe"/>
+  <text x="852" y="471" text-anchor="middle" fill="#4c1d95" font-size="9.2" font-weight="600">Bounds &amp; decoupled scaling</text>
+
+  <!-- Legend -->
+  <g transform="translate(155, 504)">
+    <rect x="0" y="2" width="26" height="16" rx="3" fill="#ffffff" stroke="#64748b" stroke-width="1.3" stroke-dasharray="2,3"/>
+    <text x="34" y="14" fill="#334155" font-size="10.5">Static (immutable)</text>
+
+    <rect x="148" y="2" width="26" height="16" rx="3" fill="#f8fafc" stroke="#475569" stroke-width="1.2" stroke-dasharray="5,3"/>
+    <text x="182" y="14" fill="#334155" font-size="10.5">Semi-static (fixed cap.)</text>
+
+    <rect x="330" y="2" width="26" height="16" rx="3" fill="#f1f5f9" stroke="#475569" stroke-width="1.3"/>
+    <text x="364" y="14" fill="#334155" font-size="10.5">Bounded dynamic</text>
+
+    <rect x="482" y="2" width="26" height="16" rx="3" fill="#e2e8f0" stroke="#1e293b" stroke-width="2.1"/>
+    <text x="516" y="14" fill="#334155" font-size="10.5">Unbounded dynamic</text>
+  </g>
+</svg>

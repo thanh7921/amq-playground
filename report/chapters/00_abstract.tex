@@ -1,0 +1,33 @@
+\section*{Abstract}
+
+Approximate Membership Query (AMQ) filters support fast, space-efficient
+set-membership testing with zero false negatives and a bounded false positive
+rate (FPR). While classic Bloom-lineage structures work well for static or
+fixed-capacity workloads, modern applications increasingly require two
+properties simultaneously: elastic scalability with controlled FPR under
+unknown cardinality (\textbf{R1}), and online insertions with safe deletions
+(\textbf{R2}). This report surveys AMQ architectures across the Bloom, Cuckoo,
+and Quotient lineages alongside unified resizing frameworks, classifies
+filter-expansion techniques and theoretical space lower bounds, and evaluates
+designs against R1 and R2. We then implement five Bloom-lineage baselines in
+C++20---Standard, Blocked, Counting, Dynamic, and Scalable Bloom
+filters---and benchmark them up to $n \approx 2^{24}$ keys using hardware
+performance counters on a Skylake-U processor ($3\text{~MiB}$ shared L3
+cache). Results confirm that no Bloom-lineage variant satisfies both
+requirements efficiently: fixed-capacity filters fail on overflow (up to
+$68.04\%$ FPR at $4\times$ load), while Blocked BF sets the DRAM throughput
+ceiling ($21.73\text{--}24.00\text{~M ops/s}$ at $0.87\text{--}0.88$
+LLC misses/op) yet hits a $\sim 10^{-3}$ FPR floor under intra-block double
+hashing modulo~512; Dynamic BF suffers unbounded FPR drift ($47.44\%$ at
+$64$ slices) and collapses to $1.11\text{~M ops/s}$ on misses; Scalable BF
+bounds FPR below $1\%$ ($0.759\%$ at $c = 9$) using $15.91\text{--}16.92$
+bits/element at full-slice boundaries ($c = 9\text{--}12$), but degrades to
+$2.58\text{~M ops/s}$ on misses at $c = 12$ with roughly $2\times$
+post-expansion slack and no deletions; and 4-bit Counting BF enables deletions
+at $4\times$ memory overhead and $2.61\text{--}2.75$ branch misses/op on
+inserts. These findings motivate evaluating dynamic fingerprint-table
+designs---specifically Bamboo, Dynamic Flat, InfiniFilter, and Aleph
+filters---and highlight remaining baseline, metric, and workload gaps.
+
+\textbf{Keywords:} Approximate Membership Query (AMQ), Bloom filter, Cuckoo
+filter, Quotient filter, dynamic resizing, false positive rate, benchmarking

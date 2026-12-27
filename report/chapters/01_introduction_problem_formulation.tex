@@ -1,0 +1,57 @@
+\section{Introduction}
+\label{sec:intro}
+
+\subsection{Motivation and Context}
+
+Approximate Membership Query (AMQ) filters are compact probabilistic data structures that represent a set $S$ of $n$ elements from a universe $\mathcal{U}$. For any query $x \in \mathcal{U}$, an AMQ guarantees \emph{zero false negatives} (returning \texttt{true} whenever $x \in S$) while permitting a \emph{false positive rate} (FPR) of at most $\varepsilon$ when $x \notin S$. Because space scales with $\log_2(1/\varepsilon)$ rather than key size, AMQs require far less memory than exact dictionaries and are widely used in log-structured merge-tree (LSM-tree) key--value stores, web caches, packet routing, distributed overlays, and stream deduplication~\cite{broder2004network,tarkoma2012theory,luo2019optimizing}.
+
+The standard Bloom filter (BF)~\cite{bloom1970space} represents $S$ using an $m$-bit array initialized to zero and $k$ hash functions mapping each element to $k$ bit positions. It supports $\mathcal{O}(k)$ insertions and queries using approximately $\log_2(e)\log_2(1/\varepsilon) \approx 1.44\log_2(1/\varepsilon)$ bits per element under optimal parameterization---a constant factor above the $\log_2(1/\varepsilon)$ information-theoretic lower bound for static AMQs~\cite{carter1978exact}. Subsequent surveys trace its adoption and refinement across networking~\cite{broder2004network}, distributed systems~\cite{tarkoma2012theory}, and general optimization dimensions~\cite{luo2019optimizing}.
+
+Following the taxonomy of Pandey et al.~\cite{pandey2024beyond}, AMQ filters can be grouped by mutability:
+\emph{static} filters are built once from an immutable key set (e.g., XOR~\cite{graf2020xor}, Ribbon~\cite{dillinger2021ribbon}, and Binary Fuse~\cite{graf2022binary} filters);
+\emph{semi-static} filters accept online insertions up to a fixed, pre-allocated capacity, either as insert-only structures (e.g., standard~\cite{bloom1970space}, Partitioned~\cite{almeida2023case}, Blocked~\cite{putze2009cache,lang2019performance}, and Prefix~\cite{even2022prefix} filters) or with deletion support (e.g., Cuckoo~\cite{fan2014cuckoo}, Morton~\cite{breslow2018morton}, Vacuum~\cite{wang2019vacuum}, and Quotient~\cite{bender2012dont,pandey2017general,pandey2021vector} filters);
+and \emph{dynamic} filters adjust capacity online as set cardinality changes.
+Because many systems do not know final cardinality $n$ in advance and interleave insertions with deletions, contemporary work increasingly focuses on dynamic AMQs built on fingerprint-based hash tables~\cite{pandey2024beyond}. This report reviews that transition, synthesizes practical selection trade-offs~\cite{lang2019performance}, benchmarks Bloom-lineage baselines, and identifies modern dynamic candidates for future evaluation.
+
+\subsection{Limitations of the Bloom Lineage}
+
+Bit-array designs derived from the standard BF~\cite{broder2004network,tarkoma2012theory,luo2019optimizing} encounter four structural constraints under dynamic workloads~\cite{pandey2024beyond}:
+
+\begin{itemize}
+    \item \textbf{Fixed Capacity and FPR Degradation.} A standard BF must be sized in advance for an expected cardinality $n$ and target FPR $\varepsilon$. Exceeding $n$ increases bit-array saturation and drives the empirical FPR toward $1$, whereas over-provisioning wastes memory.
+
+    \item \textbf{Lack of Safe Deletions.} Clearing a bit in a standard BF can affect colliding elements and introduce false negatives. The Counting Bloom Filter (CBF)~\cite{fan2000summary} enables deletions using multi-bit counters, but incurs roughly $3\times$--$4\times$ higher space overhead and risks counter overflow. Fingerprint-based alternatives such as the $d$-left CBF~\cite{bonomi2006improved} reduce this cost by moving away from the pure bit-array layout.
+
+    \item \textbf{Cache Locality and Hash-Collision Weak Spots.} Because the $k$ probes are distributed uniformly across the $m$-bit array, lookups exceeding last-level cache (LLC) size can incur up to $k$ random main-memory accesses. Blocked~\cite{putze2009cache}, register-blocked, and cache-sectorized BFs~\cite{lang2019performance} confine probes to a single word or cache line at the cost of higher FPR variance. Independently, intra-element hash collisions in standard BFs create per-element ``weak spots'' with elevated FPR---a flaw exacerbated by naive double hashing and avoided by Partitioned BFs~\cite{almeida2023case}.
+
+    \item \textbf{Chaining and Scaling Overhead.} Dynamic Bloom Filters (DBFs)~\cite{guo2010dynamic} append homogeneous sub-filters as $n$ grows; this supports growth (and deletion when backed by CBFs), but both worst-case query latency and aggregate FPR increase with chain length. Scalable Bloom Filters (SBFs)~\cite{almeida2007scalable} bound aggregate FPR by geometrically tightening error rates across appended slices, yet still exhibit logarithmic query-cost growth and lack safe deletions without counters. The Elastic Bloom Filter (EBF)~\cite{wu2022elastic} combines deletion and FPR-bounded doubling within a Bloom-based design using ``elastic fingerprints'' in a secondary bucket array, but incurs substantial auxiliary memory overhead (targeted at tiered fast/slow memory), requires full-table scans on doubling, and is bounded by finite fingerprint width.
+\end{itemize}
+
+Taken together, the Bloom lineage does not simultaneously achieve low space overhead, constant-time operations, safe deletions, and unbounded scaling with controlled FPR. This gap motivates fingerprint-table architectures---including scalable Cuckoo variants~\cite{chen2017dynamic,zhang2021logarithmic,wang2022bamboo}, variable-length Quotient filters~\cite{dayan2023infinifilter,dayan2024aleph}, and unified resizing frameworks~\cite{du2026dynamic}.
+
+\subsection{Requirements and Scope}
+\label{sec:requirements}
+
+Filter designs in this report are assessed against two primary project requirements and a set of standard efficiency metrics:
+
+\begin{enumerate}
+    \item \textbf{R1: Elastic Scalability with Controlled FPR.} The filter must handle unknown and growing cardinalities---potentially across multiple orders of magnitude---without prior knowledge of final $n$ or full rebuilds from external storage, while keeping the aggregate FPR within a specified bound.
+
+    \item \textbf{R2: Dynamic Insertions and Safe Deletions.} The filter must support online insertions and deletions of previously inserted elements without introducing false negatives. Reclaiming freed capacity or limiting fragmentation under insert--delete churn is desirable.
+
+    \item \textbf{R3: Operational and Space Efficiency.} Subject to R1 and R2, designs are compared on bits per element relative to target $\varepsilon$, average- and worst-case operation latency, cache locality, and resize latency.
+\end{enumerate}
+
+The scope of this report is to: (i)~build a taxonomy across the Bloom, Cuckoo, and Quotient lineages, separating semi-static designs from dynamic ones and classifying expansion mechanisms; (ii)~implement and benchmark five Bloom-lineage baselines (Standard, Blocked, Dynamic, Scalable, and Counting BFs); and (iii)~select a subset of modern Cuckoo- and Quotient-based filters for future implementation and evaluation. Static immutable filters, learned filters, range filters, and hardware-accelerated (GPU/FPGA) designs are outside the primary implementation scope.
+
+\subsection{Report Organization}
+
+The remainder of this report is organized as follows:
+
+\begin{itemize}
+    \item \textbf{Section~\ref{sec:lit-review} (Literature Review and Taxonomy)} surveys the Bloom, Cuckoo, and Quotient lineages, compares expansion paradigms, presents capability and complexity tables against R1--R3, and outlines practical variant-selection guidelines.
+
+    \item \textbf{Section~\ref{sec:tier1-bench} (Preliminary Implementation and Tier~1 Benchmarks)} describes the experimental setup and benchmark results for the five implemented Bloom-lineage baselines across insertion, positive/negative lookup, deletion, and scaling workloads, followed by an analysis of observed anomalies.
+
+    \item \textbf{Section~\ref{sec:conclusion} (Conclusion and Future Work)} summarizes the main findings, highlights unresolved baseline and evaluation gaps, and outlines future directions.
+\end{itemize}

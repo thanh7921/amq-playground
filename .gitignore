@@ -9,9 +9,6 @@ compile_commands.json
 .vscode/
 .idea/
 
-# remove this later
-report/
-
 # benchmark results and plots
 results/
-graphics/
+/graphics/

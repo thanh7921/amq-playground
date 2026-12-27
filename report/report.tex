@@ -1,0 +1,64 @@
+\documentclass[twoside]{hcmut-report}
+\usepackage{codespace}
+
+% Symbols (drop gensymb if all units/degrees use siunitx)
+\usepackage{gensymb}
+
+% Tables & lists
+\usepackage{longtable,multicol,multirow,siunitx,tabularx,rotating}
+\usepackage{enumitem}
+
+% Floats & figures
+\usepackage{float,subcaption}
+\usepackage[export]{adjustbox}
+\usepackage[inkscapelatex=false]{svg}
+
+% Typography
+\usepackage{parskip}
+\usepackage{microtype}
+
+% Load hyperref after most packages, and cleveref last
+\usepackage{hyperref}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=black,
+  citecolor=red,
+  urlcolor=blue
+}
+\usepackage[nameinlink]{cleveref}
+
+% Metadata
+\coursename{Internship 1}
+\reporttype{Report}
+\title{Review of Approximate Membership Query (AMQ) Data Structures Targeting Scalability}
+\advisor{Thoại Nam}
+\stuname{Nguyễn Trần Phước Thành}{2470729}
+
+\AtBeginDocument{\counterwithin{lstlisting}{section}}
+
+\begin{document}
+
+\coverpage
+
+\pagenumbering{roman}
+\include{chapters/00_abstract}
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+\cleardoublepage
+\pagenumbering{arabic}
+
+\include{chapters/01_introduction_problem_formulation}
+\include{chapters/02_literature_review}
+\include{chapters/03_implementation_benchmark}
+\include{chapters/04_conclusion_future_direction}
+
+{\small
+\bibliographystyle{IEEEtranN}
+\bibliography{refs/refs}
+\nocite{*} % remove before final submission to list only cited entries
+}
+
+\end{document}

@@ -1,0 +1,104 @@
+\section{Conclusion and Future Work}
+\label{sec:conclusion}
+
+This report surveyed the design space of approximate membership query (AMQ)
+filters and empirically evaluated five Bloom-lineage baselines against two
+target requirements: elastic scalability with controlled false-positive rate
+(\textbf{R1}) and dynamic insertions and deletions without false negatives
+(\textbf{R2}). Taken together, the literature review and Tier~1 benchmarks
+characterize why bit-array Bloom filters fall short when both requirements
+must hold simultaneously, establishing verified reference baselines for
+comparison against modern dynamic fingerprint tables.
+
+\subsection{Summary of Findings}
+\label{sec:summary-findings}
+
+\begin{enumerate}
+    \item \textbf{Fixed-capacity bit arrays excel in speed but fail R1.}
+    On our Skylake-U testbed ($3\text{~MiB}$ shared L3), Blocked BF sets the
+    Bloom-lineage speed ceiling in DRAM ($n = 2^{24}$), sustaining
+    $22.59\text{~M ops/s}$ on inserts, $21.73\text{~M ops/s}$ on hits, and
+    $24.00\text{~M ops/s}$ on misses with only $0.87\text{--}0.88$
+    \texttt{LLC-LOAD-MISSES}/op. However, exceeding nominal capacity rapidly
+    destroys accuracy: at $4\times$ load ($n = 400{,}000$, $\varepsilon = 1\%$),
+    empirical FPR climbs to $68.04\%$ for Standard BF and $57.51\%$ for
+    Blocked BF.
+
+    \item \textbf{Bloom-lineage chaining and counting impose prohibitive
+    trade-offs under R1 and R2.}
+    Homogeneous chaining (DBF) preserves $9.59$ bits/element but suffers
+    unbounded FPR drift ($47.44\%$ at $64$ slices) and collapses to
+    $1.11\text{~M ops/s}$ on misses due to L1d and branch overhead.
+    Geometric tightening (SBF) bounds FPR below $1\%$ ($0.759\%$ at $c = 9$)
+    with $15.91\text{--}16.92$ bits/element at full-slice boundaries
+    ($c = 9\text{--}12$), but still degrades to $2.58\text{~M ops/s}$ on
+    misses at $c = 12$ ($n = 16{,}773{,}120$), incurs roughly $2\times$
+    post-expansion sawtooth slack, and lacks deletion support. Conversely,
+    4-bit Counting BF enables safe deletions ($7.14\text{~M ops/s}$ at
+    $2^{24}$) at $4\times$ memory overhead ($38.34$ bits/element at
+    $\varepsilon = 1\%$) and a persistent $2.61\text{--}2.75$
+    \texttt{BRANCH-MISSES}/op insert penalty ($18.83\text{--}20.68\text{~M ops/s}$
+    even inside L3).
+
+    \item \textbf{Hash-scheme validation matters as much as sizing math.}
+    Despite exact Poisson-compensated sizing ($21.92$ bits/element, $k = 12$
+    at target $\varepsilon = 10^{-4}$), intra-block linear double hashing
+    modulo~512 produces an empirical FPR floor of $9.955\times 10^{-4}$ in
+    Blocked BF---nearly $10\times$ above target~\cite{almeida2023case}.
+    Theoretical bit-budget formulas alone are insufficient without empirical
+    sweeps across strict error targets.
+
+    \item \textbf{Satisfying R1 and R2 together requires moving beyond the
+    Bloom lineage.}
+    Combined with the literature taxonomy, these findings confirm that
+    supporting dynamic insert/delete, unbounded growth, bounded FPR, and
+    near-$\mathcal{O}(1)$ latency simultaneously calls for fingerprint-storing
+    hash-table architectures---specifically fine-grained or flat-segmented
+    Cuckoo extensions (e.g., Bamboo Filter~\cite{wang2022bamboo}, Dynamic
+    Flat Filter~\cite{du2026dynamic}) and variable-length Quotient extensions
+    (e.g., InfiniFilter~\cite{dayan2023infinifilter}, Aleph
+    Filter~\cite{dayan2024aleph}).
+\end{enumerate}
+
+\subsection{Future Directions}
+\label{sec:future-work}
+
+Several unresolved issues remain from the literature review and Tier~1
+evaluation:
+
+\begin{itemize}
+    \item \textbf{Baseline and harness defects.}
+    Two implementation flaws distort the current Bloom-lineage baselines:
+    Blocked BF hits a $\sim 10^{-3}$ FPR floor under intra-block double
+    hashing modulo~512, and CBF suffers persistent branch-misprediction
+    overhead on nibble updates. On the measurement side, per-iteration
+    \texttt{PauseTiming()}/\texttt{ResumeTiming()} introduces small-$n$
+    overhead and cache-warming asymmetry, and \texttt{dTLB-load-misses} and
+    per-slice header bytes are not yet accounted for.
+
+    \item \textbf{Unbenchmarked R1+R2 candidates.}
+    Modern dynamic fingerprint-table designs satisfying both R1 and R2---such
+    as Bamboo Filter~\cite{wang2022bamboo}, Dynamic Flat
+    Filter~\cite{du2026dynamic},
+    InfiniFilter~\cite{dayan2023infinifilter}, and Aleph
+    Filter~\cite{dayan2024aleph}---have not yet been evaluated under a common
+    harness against the Tier~1 baselines, including on commodity AVX2-only
+    hardware without AVX-512.
+
+    \item \textbf{Limited metrics and synthetic workloads.}
+    Current results cover only pipelined mean throughput and uniform random
+    64-bit keys. Resize tail latency (e.g., P99), FPR drift across
+    multi-order-of-magnitude growth, skewed (Zipfian) queries, and
+    variable-length keys remain untested.
+
+    \item \textbf{Deletion churn and contraction.}
+    Like most prior AMQ studies, this evaluation focuses on monotonic growth.
+    Fragmentation, tombstone/metadata buildup, FPR stability under heavy
+    insert--delete churn, and safe shrinking after workload contraction remain
+    open questions.
+
+    \item \textbf{Absence of end-to-end evaluation.}
+    Isolated microbenchmarks do not capture downstream I/O savings, cache
+    interference, or resize stalls within real systems such as LSM-trees or
+    streaming deduplicators.
+\end{itemize}

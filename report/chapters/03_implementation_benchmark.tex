@@ -1,0 +1,338 @@
+\section{Preliminary Implementation and Tier~1 Benchmarks}
+\label{sec:tier1-bench}
+
+This section evaluates the five implemented Bloom-lineage baselines---Standard BF,
+Blocked BF, Counting BF (CBF), Dynamic BF (DBF), and Scalable BF (SBF)---under
+our \emph{Tier~1} benchmark protocol. Rather than mixing fixed-capacity bit-array
+baselines with modern dynamic fingerprint tables under conflicting harnesses,
+Tier~1 isolates bit-array trade-offs (cache locality, counter overhead,
+chaining drift, and hash-scheme artifacts), validates theoretical FPR models,
+and identifies role-based reference baselines to motivate the follow-up
+directions outlined in Section~\ref{sec:conclusion}.
+
+\subsection{Experimental Setup and Methodology}
+\label{sec:exp-setup}
+
+All experiments were executed on a single laptop platform running Debian~14;
+Table~\ref{tab:env-specs} summarizes the hardware and software environment.
+Notably, the Skylake-U processor provides a $3\text{~MiB}$ shared L3 cache (LLC)
+and supports SSE4.2, AVX2, BMI1/2, and \texttt{popcnt}, but lacks AVX-512---a
+constraint relevant to SIMD-accelerated filters noted for future evaluation.
+
+\begin{table}[htbp]
+\centering
+\caption{Hardware and software environment used for Tier~1 benchmarks.}
+\label{tab:env-specs}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+\textbf{Component} & \textbf{Specification} \\
+\midrule
+System & Dell Latitude E5470 (64-bit, single-socket) \\
+CPU & Intel Core i5-6300U (Skylake-U, 2C/4T, 2.40~GHz base, up to 3.00~GHz turbo, 15~W TDP) \\
+Caches & L1d: $2\times 32$~KiB (8-way); L1i: $2\times 32$~KiB; L2: $2\times 256$~KiB (4-way); L3: 3~MiB shared (12-way); 64~B line \\
+ISA Extensions & SSE4.1/4.2, AVX, AVX2, FMA, BMI1, BMI2, POPCNT (no AVX-512) \\
+Memory & 16~GiB DDR4-2133 \\
+Storage & WD Blue SN580 500~GB NVMe (not accessed on timed hot paths) \\
+OS / Kernel & Debian~14, Linux \texttt{7.3.9+deb14-amd64} (\texttt{PREEMPT\_DYNAMIC}) \\
+Compiler & \texttt{g++ (Debian 16.2.0-9) 16.2.0} (C++20, \texttt{Release}, \texttt{-O3 -DNDEBUG -march=native}) \\
+Framework & Google Benchmark \texttt{v1.10.0} with \texttt{libpfm4} PMU counters \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Implementation Details.}
+All five filters are implemented in a header-only C++20 library validated with
+AddressSanitizer and UndefinedBehaviorSanitizer tests (zero false negatives,
+empirical FPR checks, deletion/saturation edge cases, and slice-boundary
+transitions):
+\begin{itemize}
+    \item \textbf{Hashing and Indexing:} Keys are 64-bit uniformly random
+    integers (\texttt{std::mt19937\_64}). Hashing uses \texttt{SplitMix64}
+    with independent salted outputs to drive Kirsch--Mitzenmacher double
+    hashing ($g_i(x) = h_1(x) + i\,h_2(x)$, keeping $h_2$ odd) mapped via
+    Lemire's division-free \texttt{fast\_range64}. Blocked BF uses three
+    salted \texttt{SplitMix64} hashes: $h_1$ selects the block, and
+    $(h_2, h_3)$ (with odd $h_3$) probe inside the 512-bit block modulo~512.
+    \item \textbf{Layouts:} Standard BF packs bits into 64-bit words.
+    Blocked BF uses 64-byte-aligned 512-bit blocks sized with exact
+    Poisson-compensated block and hash-count optimization to target the
+    nominal FPR~\cite{putze2009cache}. CBF packs two 4-bit \emph{sticky
+    saturating} counters per byte (saturating at 15 to avoid wrap-around
+    false negatives)~\cite{fan2000summary}. DBF appends homogeneous
+    Standard BF slices ($n_0 = 4{,}096$, $\varepsilon_0 = 0.01$) and scans
+    oldest-to-newest~\cite{guo2010dynamic}. SBF appends geometrically growing
+    Standard BF slices (simplifying the partitioned slices
+    in~\cite{almeida2007scalable}; $n_0 = 4{,}096$, growth factor $s = 2$,
+    tightening ratio $r = 0.85$, $\varepsilon_{\mathrm{target}} = 0.01$, so
+    slice~0 uses $\varepsilon_0 = 0.0015$) and scans newest-to-oldest.
+\end{itemize}
+
+\paragraph{Workloads, Metrics, and Stabilization.}
+All timed benchmarks run on AC power, pinned to logical CPU~0
+(\texttt{taskset -c 0}), with the \texttt{performance} governor, Intel Turbo
+Boost disabled (\texttt{no\_turbo=1}), and ASLR disabled
+(\texttt{randomize\_va\_space=0}); all settings are restored automatically
+upon completion. Active Linux speculative-execution mitigations
+(\texttt{pti}, \texttt{ibrs}, \texttt{ibpb}, \texttt{stibp}, \texttt{ssbd},
+\texttt{md\_clear}) remain at OS defaults. Each configuration executes
+5~repetitions ($\ge 0.2$~s minimum time per iteration), reporting medians
+with min--max shaded bands. Positive lookups query a pre-shuffled copy of
+inserted keys so sequential slice insertion order cannot artificially bias
+branch prediction in DBF and SBF.
+
+Standard BF, Blocked BF, and CBF sweep powers of two from $2^{12}$ ($4{,}096$)
+to $2^{24}$ ($16{,}777{,}216$), spanning L1d, L2, L3, and main memory (for
+Standard BF at $\varepsilon = 1\%$, $3\text{~MiB}$ L3 holds roughly
+$2.6\times 10^6$ keys, whereas 4-bit CBF spills L3 near $6.6\times 10^5$ keys;
+the 8-byte query array itself begins exceeding $3\text{~MiB}$ past
+$n \approx 2^{18}\text{--}2^{19}$, adding streaming cache pressure). DBF is
+capped at $2^{18}$ ($64$ slices), beyond which its aggregate FPR reaches
+$47.44\%$. To evaluate SBF's steady-state packed behavior rather than arbitrary
+post-expansion overshoot, SBF is benchmarked at exact full-slice boundaries
+$n = n_0(2^c - 1)$ for $c = 1,\dots,12$ (up to $16{,}773{,}120 \approx 2^{24}$),
+reusing the same underlying key streams. Hardware PMU counters
+(\texttt{CYCLES}, \texttt{INSTRUCTIONS}, \texttt{L1-DCACHE-LOAD-MISSES},
+\texttt{LLC-LOAD-MISSES}, \texttt{BRANCH-MISSES}) fit on Skylake without
+multiplexing (2 fixed + 3 general-purpose counters); batch counters for
+\texttt{Insert} are normalized per item. Separately, a standalone statistics
+utility collects empirical FPR and memory over three sweeps: target FPR
+($n = 10^5$, $2\times 10^6$ negative queries/point), full-slice growth
+($n_0 = 4{,}096$, $10^6$ queries/point), and fixed-capacity overflow
+($n_0 = 10^5$, loaded $0.25\times$--$4\times$, $5\times 10^5$ queries/point).
+
+\subsection{Throughput and Micro-Architectural Analysis}
+\label{sec:tier1-perf}
+
+Figures~\ref{fig:tier1-throughput} and~\ref{fig:tier1-pmu-insert}--\ref{fig:tier1-pmu-lookupmiss}
+present throughput alongside hardware PMU counters across the three core
+operations (exact medians are reported below). Three architectural patterns
+dominate the results:
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{graphics/tier1_throughput.pdf}
+    \caption{Tier~1 throughput (median of 5 repetitions with min--max bands) at $\varepsilon = 1\%$ up to $n \approx 2^{24}$. SBF is measured at exact full-slice boundaries $n_0(2^c - 1)$ ($c = 1\text{--}12$); DBF is capped at $2^{18}$ ($64$ slices). Vertical lines mark L2 ($256\text{~KiB}$) and L3 ($3\text{~MiB}$) capacities for a Standard BF at $\varepsilon = 1\%$.}
+    \label{fig:tier1-throughput}
+\end{figure}
+
+\begin{enumerate}
+    \item \textbf{Cache Locality and the $3\text{~MiB}$ LLC Cliff.}
+    Blocked BF leads across nearly the entire sweep, sustaining
+    $22.59\text{~M ops/s}$ on inserts ($106.21$ cycles/op),
+    $21.73\text{~M ops/s}$ on hits ($110.24$ cycles/op), and
+    $24.00\text{~M ops/s}$ on misses ($98.97$ cycles/op) at $n = 2^{24}$.
+    PMU counters confirm its locality advantage: Blocked BF stays at
+    $0.87\text{--}0.88$ \texttt{LLC-LOAD-MISSES}/op and
+    $1.83\text{--}2.35$ \texttt{L1-DCACHE-LOAD-MISSES}/op at $2^{24}$ across
+    all three operations. Standard BF crosses the $3\text{~MiB}$ L3 boundary
+    much more steeply---rising to $6.07\text{--}6.08$ LLC misses/op on
+    insert/hit and $2.91$ on miss---dropping to $14.01$, $15.98$, and
+    $17.05\text{~M ops/s}$ ($170.64$, $148.87$, and $138.24$ cycles/op),
+    making Blocked BF $1.61\times$, $1.36\times$, and $1.41\times$ faster at
+    $2^{24}$. CBF crosses the exact same LLC cliff \emph{two powers of two
+    earlier} ($2^{19}\text{--}2^{20}$), matching its $4\times$ larger
+    footprint ($38.34$ vs.\ $9.59$ bits/element): its LLC misses jump from
+    $0.01\text{--}0.06$/op at $2^{19}$ to $1.37\text{--}2.82$/op at $2^{20}$,
+    halving hit throughput ($40.82$ to $16.49\text{~M ops/s}$) and deletion
+    throughput (\texttt{BM\_Remove}, $14.63$ to $7.58\text{~M ops/s}$,
+    reaching $7.14\text{~M ops/s}$ at $2^{24}$; not plotted in
+    Figure~\ref{fig:tier1-throughput}). Once both Standard BF and CBF become
+    DRAM-bound at $2^{24}$, their lookup throughputs nearly converge
+    ($15.98$ vs.\ $13.47\text{~M ops/s}$ on hit; $17.05$ vs.\
+    $15.49\text{~M ops/s}$ on miss) because both pay comparable random DRAM
+    misses per probe. On negative lookups at $2^{24}$, all three
+    single-array filters incur $0.89\text{--}1.00$ \texttt{BRANCH-MISSES}/op
+    from the unpredictable early-exit check on the first probed bit.
+
+    \item \textbf{Branch-Misprediction Bottleneck in CBF Inserts.}
+    Even when fully L1/L2-resident ($n \le 2^{19}$), CBF inserts remain
+    between $18.83$ and $20.68\text{~M ops/s}$ ($113.98\text{--}126.37$
+    cycles/op)---roughly $2.6\text{--}2.8\times$ slower than Standard BF
+    ($49.79\text{--}55.38\text{~M ops/s}$) and $3.1\text{--}3.4\times$ slower
+    than Blocked BF ($62.81\text{--}66.32\text{~M ops/s}$) at the inspected
+    L1/L2/L3-resident points ($n = 2^{12}$, $2^{18}$, and $2^{19}$).
+    Figure~\ref{fig:tier1-pmu-insert} pinpoints the cause: CBF incurs
+    $2.61\text{--}2.75$ \texttt{BRANCH-MISSES}/op across the entire sweep
+    (versus $0.00$ for every other filter) due to the unpredictable
+    high/low-nibble conditional branch inside its 4-bit counter update path.
+
+    \item \textbf{Linear and Logarithmic Chaining Penalties.}
+    DBF collapses rapidly with slice count: by $n = 2^{18}$ ($64$ slices),
+    hit throughput drops from $62.33$ to $1.96\text{~M ops/s}$ ($1{,}216.82$
+    cycles/op, $95.52$ L1d misses/op, $27.36$ branch misses/op) and miss
+    throughput falls from $43.94$ to $1.11\text{~M ops/s}$ ($2{,}158.92$
+    cycles/op, $150.97$ L1d misses/op, $48.98$ branch misses/op).
+    Crucially, DBF records $0.00$ LLC misses/op through $2^{18}$ (its
+    $314{,}368\text{~B} = 307\text{~KiB}$ total size fits inside L3),
+    demonstrating that its collapse stems from per-slice L1d and branch
+    overhead rather than DRAM latency. Meanwhile, DBF inserts stay flat
+    ($58.14\text{--}59.06\text{~M ops/s}$, $40.22\text{--}40.44$ cycles/op)
+    because appends hit only the single $4{,}912\text{~B}$ L1d-resident
+    active slice.
+
+    SBF avoids DBF's linear blow-up: at $c = 6$ ($n = 258{,}048$), it stays
+    $10.8\times$ faster than DBF on hits ($21.25$ vs.\ $1.96\text{~M ops/s}$)
+    and $7.0\times$ faster on misses ($7.79$ vs.\ $1.11\text{~M ops/s}$).
+    Still, performance degrades steadily as slice count and $k$ grow: by
+    $c = 12$ ($n = 16{,}773{,}120$), SBF drops to $10.37\text{~M ops/s}$ on
+    insert ($226.91$ cycles/op, $12.10$ L1d / $7.52$ LLC misses/op),
+    $5.64\text{~M ops/s}$ on hit ($425.12$ cycles/op, $22.98$ L1d / $19.99$
+    LLC misses/op), and $2.58\text{~M ops/s}$ on miss ($936.19$ cycles/op,
+    $40.82$ L1d / $15.99$ LLC misses/op, $12.24$ branch misses/op)---making
+    Blocked BF $9.3\times$ faster on misses. Notably, SBF incurs \emph{more}
+    LLC misses on hits ($19.99$/op) than on misses ($15.99$/op) at $c = 12$:
+    matching keys in the largest DRAM-resident slices ($50\%$ in slice~11,
+    $25\%$ in slice~10) must complete all $k \approx 12$ probes in their home
+    slice (after failing newer slices first), whereas negative queries exit
+    each slice early after roughly two probes.
+\end{enumerate}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{graphics/tier1_pmu_insert.pdf}
+    \caption{Hardware PMU counters per inserted item up to $n \approx 2^{24}$. Notice CBF's flat $2.61\text{--}2.75$ branch misses/op and Blocked BF's low LLC misses/op past $2^{21}$.}
+    \label{fig:tier1-pmu-insert}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{graphics/tier1_pmu_lookuphit.pdf}
+    \caption{Hardware PMU counters per positive lookup (shuffled query order). DBF is capped at $2^{18}$ ($64$ slices), remaining L3-resident while still bottlenecking on L1d and branch misses.}
+    \label{fig:tier1-pmu-lookuphit}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{graphics/tier1_pmu_lookupmiss.pdf}
+    \caption{Hardware PMU counters per negative lookup. Chained designs (DBF, SBF) accumulate L1d, LLC, and branch misses across slices; single-array filters incur $0.89\text{--}1.00$ branch miss/op from early exit.}
+    \label{fig:tier1-pmu-lookupmiss}
+\end{figure}
+
+\subsection{Accuracy, Memory Overhead, and Capacity Saturation}
+\label{sec:tier1-accuracy}
+
+\paragraph{FPR and Memory Under Target-Error Sweeps.}
+Figure~\ref{fig:tier1-fpr-target} sweeps target $\varepsilon$ from $10^{-1}$
+down to $10^{-4}$ at $n = 10^5$. Standard BF and CBF track the diagonal
+$y = x$ accurately (at $\varepsilon = 10^{-4}$, $1.045\times 10^{-4}$ and
+$1.040\times 10^{-4}$ empirical FPR, both with $k = 13$), with CBF paying the
+expected $4\times$ memory multiplier ($76.68$ vs.\ $19.17$ bits/element).
+SBF ($n_0 = 4{,}096$) stays conservatively below the target bound everywhere
+(at $\varepsilon = 10^{-2}$: $0.472\%$ empirical vs.\ $0.555\%$ bound at
+$18.54$ bits/element; at $\varepsilon = 10^{-4}$: $5.45\times 10^{-5}$
+empirical vs.\ $5.56\times 10^{-5}$ bound at $30.71$ bits/element),
+reflecting both partial occupancy of its fifth slice
+($10^5 / 126{,}976 \approx 78.8\%$) and error budget reserved for future
+slices under $r = 0.85$.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{graphics/tier1_fpr_vs_target.pdf}
+    \caption{Empirical FPR (left) and allocated bits per element (right) versus target $\varepsilon$ at $n = 10^5$ ($2\times 10^6$ negative queries/point). Blocked BF exhibits an FPR floor near $10^{-3}$ caused by intra-block double hashing.}
+    \label{fig:tier1-fpr-target}
+\end{figure}
+
+Critically, Figure~\ref{fig:tier1-fpr-target} exposes an empirical floor in
+our \textbf{Blocked BF}: despite exact Poisson-compensated sizing
+($21.92$ bits/element, $k = 12$ at $\varepsilon = 10^{-4}$), its achieved FPR
+stalls at $9.955\times 10^{-4}$---nearly $10\times$ above target (and already
+$1.121\%$ vs.\ $1.000\%$ at $\varepsilon = 10^{-2}$). This is a direct
+manifestation of the \emph{double-hashing collision pathology} identified for
+small-table regimes~\cite{almeida2023case}: probing a 512-bit block with
+linear double hashing ($h_2 + i\,h_3 \bmod 512$) restricts each key to a
+small family of arithmetic progressions, causing frequent full- or
+partial-sequence collisions (exact, reversed, or shifted) between absent
+queries and resident keys in the same block. Standard BF and CBF avoid this
+floor at $n = 10^5$ because their bit arrays are orders of magnitude larger
+than 512 bits. This intra-block double-hashing flaw is flagged as an open
+baseline issue in Section~\ref{sec:future-work}.
+
+\paragraph{FPR and Memory Under Growth.}
+Figure~\ref{fig:tier1-growth} confirms the accuracy--space trade-off of
+Bloom-lineage chaining at exact full-slice checkpoints. DBF matches Guo et
+al.'s model $1 - (1 - \varepsilon_0)^c$ closely, surging to $47.44\%$
+empirical FPR (vs.\ $47.44\%$ predicted) at $n = 2^{18}$ ($64$ slices)
+despite constant $9.59$ bits/element. SBF holds empirical FPR strictly below
+$1\%$ through $c = 9$ ($n = 2{,}093{,}056$: $0.759\%$ empirical vs.\
+$0.766\%$ bound), while its packed memory rises gradually from $13.55$
+($c = 1$) to $15.91$ bits/element ($c = 9$), continuing smoothly to $16.92$
+bits/element at $c = 12$ ($n = 16{,}773{,}120$) in the timed benchmark.
+Note that because SBF is sampled at full boundaries, these figures reflect
+its \emph{best-case} packed footprint; immediately after overflowing a slice
+boundary (e.g., inserting $2^{24}$ items, just $4{,}096$ past
+$C(12) = 16{,}773{,}120$), allocating a new doubling slice briefly pushes
+effective memory to roughly $2\times$ the packed curve despite offering no
+deletion support. That geometric \emph{sawtooth} overhead motivates
+fine-grained incremental resizing designs such as Bamboo
+Filter~\cite{wang2022bamboo} and Dynamic Flat Filter~\cite{du2026dynamic}.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{graphics/tier1_growth_fpr_mem.pdf}
+    \caption{FPR (left) and allocated memory (right) at exact full-slice boundaries starting from $n_0 = 4{,}096$ ($\varepsilon = 1\%$). DBF matches $1 - (1 - \varepsilon_0)^c$ and reaches $47.44\%$ at $64$ slices; SBF stays bounded below $1\%$.}
+    \label{fig:tier1-growth}
+\end{figure}
+
+\paragraph{Fixed-Capacity Overflow.}
+Figure~\ref{fig:tier1-overflow} confirms why fixed-capacity filters violate
+R1: loading Standard BF and Blocked BF ($n_0 = 10^5$, $\varepsilon = 1\%$)
+to $4\times$ capacity ($400{,}000$ items) drives empirical FPR to $68.04\%$
+(theory: $67.87\%$) and $57.51\%$, respectively (with Blocked BF still
+operating under its intra-block double-hashing scheme, whose collision floor
+is negligible relative to saturation at heavy overload). Notably, Blocked BF
+exhibits \emph{lower} FPR than Standard BF past $1.5\times$ load. This is
+driven primarily by its slightly larger allocated bit budget ($9.90$ vs.\
+$9.59$ bits/element at $1\times$ load) and lower Poisson-optimal hash count
+($k = 6$ vs.\ $k = 7$), which slows bit-array saturation under heavy overload,
+reinforced slightly once the mapping enters the concave region of
+$(1 - e^{-kn/m})^k$.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.70\textwidth]{graphics/tier1_overflow.pdf}
+    \caption{FPR degradation beyond nominal capacity ($n_0 = 10^5$, $\varepsilon = 1\%$). At $4\times$ load, Blocked BF reaches $57.51\%$ versus $68.04\%$ for Standard BF due to its slightly higher bit budget and lower optimal hash count ($k = 6$ vs.\ $k = 7$).}
+    \label{fig:tier1-overflow}
+\end{figure}
+
+\subsection{Threats to Validity and Recommended Reference Baselines}
+\label{sec:tier1-summary}
+
+Several methodological bounds merit explicit disclosure:
+\begin{itemize}
+    \item \textbf{Run-to-Run Variance and Harness Asymmetry:} Non-PMU and PMU
+    runs were collected separately; modest transient jitter remains visible in
+    the min--max bands of \texttt{Standard BF} around $2^{12}\text{--}2^{13}$
+    (insert) and $2^{20}\text{--}2^{21}$ (lookups), whereas the PMU sweeps
+    are notably tighter. In addition, \texttt{BM\_Insert} calls
+    \texttt{clear()} inside \texttt{PauseTiming()}/\texttt{ResumeTiming()},
+    which introduces slight timing overhead at small $n$, warms fixed-size bit
+    arrays in cache, and triggers slice allocations on every iteration for
+    DBF and SBF.
+    \item \textbf{Throughput vs.\ Latency and Memory Accounting:} The lookup
+    loop permits out-of-order memory-level parallelism (measuring pipelined
+    throughput rather than isolated single-lookup latency), the 8-byte query
+    stream adds LLC pressure beyond $n \approx 2^{18}\text{--}2^{19}$, and
+    \texttt{size\_in\_bytes()} sums backing bit arrays while omitting small
+    per-slice header structs ($\approx 40\text{~B}$/slice). Future runs
+    should additionally measure \texttt{dTLB-load-misses} and P99 resize tail
+    latency without per-iteration \texttt{PauseTiming()}.
+\end{itemize}
+
+\paragraph{Recommended Baselines for Future Comparison.}
+Consistent with our literature review, no Bloom-lineage variant satisfies
+both R1 and R2 efficiently. Rather than choosing a single nominal winner,
+three role-labeled Tier~1 baselines serve as reference points for future
+comparison against modern dynamic Cuckoo- and Quotient-based contenders:
+\begin{enumerate}
+    \item \textbf{Oracle-Sized Speed Ceiling:} \emph{Blocked BF} (once its
+    intra-block double-hashing floor is resolved), pre-sized to final $n$ to
+    establish hardware throughput bounds.
+    \item \textbf{FPR-Bounded Bloom Scaler (R1 only):} \emph{Scalable BF},
+    representing the best Bloom-lineage scaling mechanism (contrasting
+    chaining cost and doubling sawtooth waste against modern designs).
+    \item \textbf{Deletable Bloom Baseline (R2):} \emph{Counting BF}
+    (optionally extended to a counting-backed DBF and optimized with
+    branchless nibble updates) to quantify the Bloom-lineage cost of safe
+    deletions.
+\end{enumerate}

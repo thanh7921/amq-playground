@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 392" width="880" height="392" font-family="Inter, 'Helvetica Neue', Arial, sans-serif">
+  <defs>
+    <marker id="dsbf-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#2563eb"/>
+    </marker>
+    <marker id="dsbf-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#e11d48"/>
+    </marker>
+    <marker id="dsbf-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <rect width="880" height="392" fill="#ffffff"/>
+
+  <!-- Panel (a): Dynamic Bloom Filter -->
+  <rect x="16" y="14" width="848" height="172" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="34" y="36" fill="#1e293b" font-size="12.5" font-weight="700">(a) Dynamic Bloom Filter (DBF): Linked List of Homogeneous Sub-Filters</text>
+
+  <!-- BF_0 -->
+  <rect x="38" y="54" width="156" height="64" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
+  <text x="116" y="74" text-anchor="middle" fill="#1e3a8a" font-size="11.2" font-weight="700">BF<tspan font-size="7.8" dy="2.5">0</tspan><tspan dy="-2.5"> (full)</tspan></text>
+  <text x="116" y="90" text-anchor="middle" fill="#1d4ed8" font-size="9.5" font-family="monospace">cap = n<tspan font-size="7" dy="2">0</tspan><tspan dy="-2"> · FPR = ε</tspan><tspan font-size="7" dy="2">0</tspan></text>
+  <!-- mini bit strip -->
+  <g transform="translate(56, 98)">
+    <rect x="0" y="0" width="120" height="11" rx="2" fill="#bfdbfe" stroke="#60a5fa" stroke-width="0.8"/>
+    <rect x="10" y="0" width="8" height="11" fill="#2563eb"/><rect x="30" y="0" width="8" height="11" fill="#2563eb"/>
+    <rect x="52" y="0" width="8" height="11" fill="#2563eb"/><rect x="78" y="0" width="8" height="11" fill="#2563eb"/>
+    <rect x="98" y="0" width="8" height="11" fill="#2563eb"/>
+  </g>
+
+  <line x1="194" y1="86" x2="226" y2="86" stroke="#2563eb" stroke-width="1.5" marker-end="url(#dsbf-blue)"/>
+
+  <!-- BF_1 -->
+  <rect x="228" y="54" width="156" height="64" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
+  <text x="306" y="74" text-anchor="middle" fill="#1e3a8a" font-size="11.2" font-weight="700">BF<tspan font-size="7.8" dy="2.5">1</tspan><tspan dy="-2.5"> (full)</tspan></text>
+  <text x="306" y="90" text-anchor="middle" fill="#1d4ed8" font-size="9.5" font-family="monospace">cap = n<tspan font-size="7" dy="2">0</tspan><tspan dy="-2"> · FPR = ε</tspan><tspan font-size="7" dy="2">0</tspan></text>
+  <g transform="translate(246, 98)">
+    <rect x="0" y="0" width="120" height="11" rx="2" fill="#bfdbfe" stroke="#60a5fa" stroke-width="0.8"/>
+    <rect x="4" y="0" width="8" height="11" fill="#2563eb"/><rect x="26" y="0" width="8" height="11" fill="#2563eb"/>
+    <rect x="60" y="0" width="8" height="11" fill="#2563eb"/><rect x="86" y="0" width="8" height="11" fill="#2563eb"/>
+    <rect x="108" y="0" width="8" height="11" fill="#2563eb"/>
+  </g>
+
+  <line x1="384" y1="86" x2="416" y2="86" stroke="#2563eb" stroke-width="1.5" marker-end="url(#dsbf-blue)"/>
+
+  <!-- BF_2 (active) -->
+  <rect x="418" y="54" width="156" height="64" rx="6" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.8"/>
+  <text x="496" y="74" text-anchor="middle" fill="#1e3a8a" font-size="11.2" font-weight="700">BF<tspan font-size="7.8" dy="2.5">2</tspan><tspan dy="-2.5"> (active)</tspan></text>
+  <text x="496" y="90" text-anchor="middle" fill="#1d4ed8" font-size="9.5" font-family="monospace">cap = n<tspan font-size="7" dy="2">0</tspan><tspan dy="-2"> · FPR = ε</tspan><tspan font-size="7" dy="2">0</tspan></text>
+  <g transform="translate(436, 98)">
+    <rect x="0" y="0" width="120" height="11" rx="2" fill="#eff6ff" stroke="#60a5fa" stroke-width="0.8"/>
+    <rect x="18" y="0" width="8" height="11" fill="#1d4ed8"/><rect x="68" y="0" width="8" height="11" fill="#1d4ed8"/>
+  </g>
+  <text x="496" y="48" text-anchor="middle" fill="#1d4ed8" font-size="8.6" font-weight="600">append new copy when full</text>
+
+  <text x="596" y="90" text-anchor="middle" fill="#64748b" font-size="16" font-weight="700">…</text>
+
+  <!-- Negative query sweep -->
+  <path d="M 38 136 L 574 136" stroke="#e11d48" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#dsbf-rose)"/>
+  <text x="306" y="154" text-anchor="middle" fill="#9f1239" font-size="9.8" font-weight="600">Negative query: must probe all c sub-filters  →  O(c · k)</text>
+
+  <!-- DBF Summary Card -->
+  <rect x="622" y="48" width="224" height="118" rx="6" fill="#fff1f2" stroke="#fda4af" stroke-width="1.2"/>
+  <text x="734" y="69" text-anchor="middle" fill="#9f1239" font-size="10.5" font-weight="700">Aggregate FPR (c filters)</text>
+  <text x="734" y="92" text-anchor="middle" fill="#881337" font-size="10.8" font-weight="700" font-family="monospace">ε<tspan font-size="7.5" dy="2.5">agg</tspan><tspan dy="-2.5"> = 1 − (1 − ε</tspan><tspan font-size="7.5" dy="2.5">0</tspan><tspan dy="-2.5">)</tspan><tspan font-size="7.5" dy="-4">c</tspan></text>
+  <text x="734" y="112" text-anchor="middle" fill="#be123c" font-size="9.8" font-family="monospace">≈ c · ε<tspan font-size="7.2" dy="2">0</tspan><tspan dy="-2"> (grows linearly)</tspan></text>
+  <line x1="640" y1="126" x2="828" y2="126" stroke="#fecdd3" stroke-width="1"/>
+  <text x="734" y="143" text-anchor="middle" fill="#475569" font-size="9">Fixed k hashes per filter.</text>
+  <text x="734" y="156" text-anchor="middle" fill="#475569" font-size="9">Deletes require CBF sub-filters.</text>
+
+  <!-- Panel (b): Scalable Bloom Filter -->
+  <rect x="16" y="202" width="848" height="176" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="34" y="224" fill="#1e293b" font-size="12.5" font-weight="700">(b) Scalable Bloom Filter (SBF): Geometrically Growing &amp; FPR-Tightening Slices</text>
+
+  <!-- Slice 0 -->
+  <rect x="38" y="244" width="116" height="64" rx="6" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.3"/>
+  <text x="96" y="264" text-anchor="middle" fill="#1e3a8a" font-size="11" font-weight="700">Slice 0</text>
+  <text x="96" y="280" text-anchor="middle" fill="#1d4ed8" font-size="9.2" font-family="monospace">n<tspan font-size="6.8" dy="2">0</tspan><tspan dy="-2"> · ε</tspan><tspan font-size="6.8" dy="2">0</tspan></text>
+  <text x="96" y="296" text-anchor="middle" fill="#475569" font-size="8.6">k<tspan font-size="6.5" dy="2">0</tspan><tspan dy="-2"> hashes</tspan></text>
+
+  <line x1="154" y1="276" x2="180" y2="276" stroke="#2563eb" stroke-width="1.5" marker-end="url(#dsbf-blue)"/>
+
+  <!-- Slice 1 -->
+  <rect x="182" y="244" width="158" height="64" rx="6" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+  <text x="261" y="264" text-anchor="middle" fill="#1e3a8a" font-size="11" font-weight="700">Slice 1</text>
+  <text x="261" y="280" text-anchor="middle" fill="#1d4ed8" font-size="9.2" font-family="monospace">s·n<tspan font-size="6.8" dy="2">0</tspan><tspan dy="-2"> · ε</tspan><tspan font-size="6.8" dy="2">0</tspan><tspan dy="-2">·r</tspan></text>
+  <text x="261" y="296" text-anchor="middle" fill="#475569" font-size="8.6">k<tspan font-size="6.5" dy="2">1</tspan><tspan dy="-2"> &gt; k</tspan><tspan font-size="6.5" dy="2">0</tspan><tspan dy="-2"> hashes · tighter FPR</tspan></text>
+
+  <line x1="340" y1="276" x2="366" y2="276" stroke="#2563eb" stroke-width="1.5" marker-end="url(#dsbf-blue)"/>
+
+  <!-- Slice 2 -->
+  <rect x="368" y="244" width="206" height="64" rx="6" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="1.8"/>
+  <text x="471" y="264" text-anchor="middle" fill="#1e3a8a" font-size="11" font-weight="700">Slice 2 (active)</text>
+  <text x="471" y="280" text-anchor="middle" fill="#1e3a8a" font-size="9.2" font-family="monospace">s<tspan font-size="6.8" dy="-3">2</tspan><tspan dy="3">·n</tspan><tspan font-size="6.8" dy="2">0</tspan><tspan dy="-2"> · ε</tspan><tspan font-size="6.8" dy="2">0</tspan><tspan dy="-2">·r</tspan><tspan font-size="6.8" dy="-3">2</tspan></text>
+  <text x="471" y="296" text-anchor="middle" fill="#1e40af" font-size="8.6">k<tspan font-size="6.5" dy="2">2</tspan><tspan dy="-2"> &gt; k</tspan><tspan font-size="6.5" dy="2">1</tspan><tspan dy="-2"> hashes · more bits/item</tspan></text>
+
+  <text x="596" y="280" text-anchor="middle" fill="#64748b" font-size="16" font-weight="700">…</text>
+
+  <!-- Negative query sweep -->
+  <path d="M 38 326 L 574 326" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#dsbf-slate)"/>
+  <text x="306" y="344" text-anchor="middle" fill="#334155" font-size="9.8" font-weight="600">Negative query: still scans all c slices (query cost grows with c and k<tspan font-size="7" dy="2">i</tspan><tspan dy="-2">)</tspan></text>
+
+  <text x="306" y="364" text-anchor="middle" fill="#64748b" font-size="8.8">Growth factor s &gt; 1 (e.g., s = 2)  ·  Tightening ratio r ∈ (0, 1)  ·  k<tspan font-size="6.5" dy="2">i</tspan><tspan dy="-2"> = k</tspan><tspan font-size="6.5" dy="2">0</tspan><tspan dy="-2"> + i · log</tspan><tspan font-size="6.5" dy="2">2</tspan><tspan dy="-2">(1/r)</tspan></text>
+
+  <!-- SBF Summary Card -->
+  <rect x="622" y="238" width="224" height="118" rx="6" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1.2"/>
+  <text x="734" y="259" text-anchor="middle" fill="#065f46" font-size="10.5" font-weight="700">Bounded Aggregate FPR</text>
+  <text x="734" y="282" text-anchor="middle" fill="#064e3b" font-size="10.5" font-weight="700" font-family="monospace">ε<tspan font-size="7.2" dy="2.5">agg</tspan><tspan dy="-2.5"> ≤ ε</tspan><tspan font-size="7.2" dy="2.5">0</tspan><tspan dy="-2.5"> / (1 − r)</tspan></text>
+  <text x="734" y="302" text-anchor="middle" fill="#047857" font-size="9.8" font-family="monospace">= ε<tspan font-size="7.2" dy="2">target</tspan><tspan dy="-2"> (for any c)</tspan></text>
+  <line x1="640" y1="316" x2="828" y2="316" stroke="#a7f3d0" stroke-width="1"/>
+  <text x="734" y="333" text-anchor="middle" fill="#475569" font-size="9">Controls FPR indefinitely.</text>
+  <text x="734" y="346" text-anchor="middle" fill="#475569" font-size="9">No safe delete on std. slices.</text>
+</svg>

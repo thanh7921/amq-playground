@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 412" width="880" height="412" font-family="Inter, 'Helvetica Neue', Arial, sans-serif">
+  <defs>
+    <marker id="dcf-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#059669"/>
+    </marker>
+    <marker id="dcf-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#e11d48"/>
+    </marker>
+    <marker id="dcf-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#94a3b8"/>
+    </marker>
+  </defs>
+
+  <rect width="880" height="412" fill="#ffffff"/>
+
+  <!-- Panel (a): Dynamic Cuckoo Filter -->
+  <rect x="16" y="14" width="848" height="166" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="34" y="36" fill="#1e293b" font-size="12.5" font-weight="700">(a) Dynamic Cuckoo Filter (DCF): Linked List of Homogeneous Cuckoo Filters</text>
+
+  <!-- CF_0 -->
+  <rect x="38" y="52" width="156" height="62" rx="6" fill="#ecfdf5" stroke="#059669" stroke-width="1.3"/>
+  <text x="116" y="72" text-anchor="middle" fill="#064e3b" font-size="11.2" font-weight="700">CF<tspan font-size="7.8" dy="2.5">0</tspan><tspan dy="-2.5"> (full)</tspan></text>
+  <text x="116" y="88" text-anchor="middle" fill="#047857" font-size="9.2" font-family="monospace">cap = n<tspan font-size="6.8" dy="2">0</tspan><tspan dy="-2"> · f-bit FP · ε</tspan><tspan font-size="6.8" dy="2">0</tspan></text>
+  <g transform="translate(56, 95)">
+    <rect x="0" y="0" width="28" height="11" fill="#a7f3d0" stroke="#059669" stroke-width="0.7"/>
+    <rect x="30" y="0" width="28" height="11" fill="#a7f3d0" stroke="#059669" stroke-width="0.7"/>
+    <rect x="60" y="0" width="28" height="11" fill="#a7f3d0" stroke="#059669" stroke-width="0.7"/>
+    <rect x="90" y="0" width="28" height="11" fill="#a7f3d0" stroke="#059669" stroke-width="0.7"/>
+  </g>
+
+  <line x1="194" y1="83" x2="226" y2="83" stroke="#059669" stroke-width="1.5" marker-end="url(#dcf-green)"/>
+
+  <!-- CF_1 -->
+  <rect x="228" y="52" width="156" height="62" rx="6" fill="#ecfdf5" stroke="#059669" stroke-width="1.3"/>
+  <text x="306" y="72" text-anchor="middle" fill="#064e3b" font-size="11.2" font-weight="700">CF<tspan font-size="7.8" dy="2.5">1</tspan><tspan dy="-2.5"> (full)</tspan></text>
+  <text x="306" y="88" text-anchor="middle" fill="#047857" font-size="9.2" font-family="monospace">cap = n<tspan font-size="6.8" dy="2">0</tspan><tspan dy="-2"> · f-bit FP · ε</tspan><tspan font-size="6.8" dy="2">0</tspan></text>
+  <g transform="translate(246, 95)">
+    <rect x="0" y="0" width="28" height="11" fill="#a7f3d0" stroke="#059669" stroke-width="0.7"/>
+    <rect x="30" y="0" width="28" height="11" fill="#a7f3d0" stroke="#059669" stroke-width="0.7"/>
+    <rect x="60" y="0" width="28" height="11" fill="#a7f3d0" stroke="#059669" stroke-width="0.7"/>
+    <rect x="90" y="0" width="28" height="11" fill="#a7f3d0" stroke="#059669" stroke-width="0.7"/>
+  </g>
+
+  <line x1="384" y1="83" x2="416" y2="83" stroke="#059669" stroke-width="1.5" marker-end="url(#dcf-green)"/>
+
+  <!-- CF_2 (active) -->
+  <rect x="418" y="52" width="156" height="62" rx="6" fill="#d1fae5" stroke="#047857" stroke-width="1.8"/>
+  <text x="496" y="72" text-anchor="middle" fill="#064e3b" font-size="11.2" font-weight="700">CF<tspan font-size="7.8" dy="2.5">2</tspan><tspan dy="-2.5"> (active)</tspan></text>
+  <text x="496" y="88" text-anchor="middle" fill="#065f46" font-size="9.2" font-family="monospace">cap = n<tspan font-size="6.8" dy="2">0</tspan><tspan dy="-2"> · f-bit FP · ε</tspan><tspan font-size="6.8" dy="2">0</tspan></text>
+  <g transform="translate(436, 95)">
+    <rect x="0" y="0" width="28" height="11" fill="#6ee7b7" stroke="#047857" stroke-width="0.7"/>
+    <rect x="30" y="0" width="28" height="11" fill="#ecfdf5" stroke="#059669" stroke-width="0.7"/>
+    <rect x="60" y="0" width="28" height="11" fill="#ecfdf5" stroke="#059669" stroke-width="0.7"/>
+    <rect x="90" y="0" width="28" height="11" fill="#ecfdf5" stroke="#059669" stroke-width="0.7"/>
+  </g>
+
+  <text x="596" y="88" text-anchor="middle" fill="#64748b" font-size="16" font-weight="700">…</text>
+
+  <!-- Scan arrow -->
+  <path d="M 38 132 L 574 132" stroke="#e11d48" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#dcf-rose)"/>
+  <text x="306" y="150" text-anchor="middle" fill="#9f1239" font-size="9.8" font-weight="600">Lookup / delete (worst case): scan all c sub-filters  →  O(c)</text>
+
+  <!-- DCF Summary Card -->
+  <rect x="622" y="48" width="224" height="112" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="734" y="69" text-anchor="middle" fill="#1e293b" font-size="10.5" font-weight="700">DCF Characteristics</text>
+  <text x="734" y="91" text-anchor="middle" fill="#9f1239" font-size="9.5" font-family="monospace">ε<tspan font-size="6.8" dy="2">agg</tspan><tspan dy="-2"> = 1 − (1 − ε</tspan><tspan font-size="6.8" dy="2">0</tspan><tspan dy="-2">)</tspan><tspan font-size="6.8" dy="-3.5">c</tspan><tspan dy="3.5"> ≈ c · ε</tspan><tspan font-size="6.8" dy="2">0</tspan></text>
+  <line x1="640" y1="104" x2="828" y2="104" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="734" y="121" text-anchor="middle" fill="#475569" font-size="9">Append new CF on kick-out failure.</text>
+  <text x="734" y="135" text-anchor="middle" fill="#475569" font-size="9">Optional compaction merges sparse</text>
+  <text x="734" y="148" text-anchor="middle" fill="#475569" font-size="9">sub-filters after deletions.</text>
+
+  <!-- Panel (b): Logarithmic Dynamic Cuckoo Filter -->
+  <rect x="16" y="196" width="848" height="202" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="34" y="218" fill="#1e293b" font-size="12.5" font-weight="700">(b) Logarithmic Dynamic Cuckoo Filter (LDCF): Binary Tree Split by Fingerprint Prefix</text>
+
+  <!-- Sample query pill -->
+  <rect x="34" y="232" width="166" height="32" rx="6" fill="#d1fae5" stroke="#059669" stroke-width="1.4"/>
+  <text x="117" y="247" text-anchor="middle" fill="#064e3b" font-size="9.5" font-weight="700">query(x)  with  fp = 10110…</text>
+  <text x="117" y="259" text-anchor="middle" fill="#047857" font-size="8.2">route using leading prefix bits</text>
+  <line x1="200" y1="248" x2="294" y2="248" stroke="#059669" stroke-width="1.7" marker-end="url(#dcf-green)"/>
+
+  <!-- Root split node -->
+  <rect x="296" y="234" width="124" height="28" rx="14" fill="#ffffff" stroke="#059669" stroke-width="1.8"/>
+  <text x="358" y="252" text-anchor="middle" fill="#064e3b" font-size="10.2" font-weight="700">Split on bit 0</text>
+
+  <!-- Left branch: prefix 0 (skipped) -->
+  <path d="M 326 262 L 198 302" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="4,3" fill="none" marker-end="url(#dcf-slate)"/>
+  <rect x="246" y="269" width="18" height="16" rx="3" fill="#e2e8f0"/>
+  <text x="255" y="281" text-anchor="middle" fill="#475569" font-size="9.5" font-weight="700" font-family="monospace">0</text>
+
+  <rect x="122" y="304" width="142" height="58" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.2"/>
+  <text x="193" y="325" text-anchor="middle" fill="#64748b" font-size="10.8" font-weight="700">CF (0*)</text>
+  <text x="193" y="340" text-anchor="middle" fill="#94a3b8" font-size="8.7">stores remaining FP bits</text>
+  <text x="193" y="353" text-anchor="middle" fill="#94a3b8" font-size="8.2" font-style="italic">(skipped for fp = 10…)</text>
+
+  <!-- Right branch: prefix 1 (followed!) -->
+  <path d="M 390 262 L 456 280" stroke="#059669" stroke-width="2" fill="none" marker-end="url(#dcf-green)"/>
+  <rect x="424" y="255" width="18" height="16" rx="3" fill="#059669"/>
+  <text x="433" y="267" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="700" font-family="monospace">1</text>
+
+  <!-- Internal split node (bit 1) -->
+  <rect x="406" y="282" width="118" height="26" rx="13" fill="#ffffff" stroke="#059669" stroke-width="1.8"/>
+  <text x="465" y="299" text-anchor="middle" fill="#064e3b" font-size="10" font-weight="700">Split on bit 1</text>
+
+  <!-- Child left: prefix 10 (TARGET LEAF!) -->
+  <path d="M 442 308 L 386 330" stroke="#059669" stroke-width="2" fill="none" marker-end="url(#dcf-green)"/>
+  <rect x="398" y="306" width="18" height="16" rx="3" fill="#059669"/>
+  <text x="407" y="318" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="700" font-family="monospace">0</text>
+
+  <rect x="314" y="332" width="142" height="54" rx="6" fill="#d1fae5" stroke="#047857" stroke-width="2.1"/>
+  <text x="385" y="352" text-anchor="middle" fill="#064e3b" font-size="10.8" font-weight="700">CF (10*)  ✓</text>
+  <text x="385" y="366" text-anchor="middle" fill="#065f46" font-size="8.6">prefix "10" omitted;</text>
+  <text x="385" y="378" text-anchor="middle" fill="#065f46" font-size="8.6" font-weight="600">search 110… here</text>
+
+  <!-- Child right: prefix 11 (skipped) -->
+  <path d="M 488 308 L 538 330" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="4,3" fill="none" marker-end="url(#dcf-slate)"/>
+  <rect x="514" y="306" width="18" height="16" rx="3" fill="#e2e8f0"/>
+  <text x="523" y="318" text-anchor="middle" fill="#475569" font-size="9.5" font-weight="700" font-family="monospace">1</text>
+
+  <rect x="472" y="332" width="134" height="54" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.2"/>
+  <text x="539" y="352" text-anchor="middle" fill="#64748b" font-size="10.8" font-weight="700">CF (11*)</text>
+  <text x="539" y="366" text-anchor="middle" fill="#94a3b8" font-size="8.6">remaining FP bits</text>
+  <text x="539" y="378" text-anchor="middle" fill="#94a3b8" font-size="8.2" font-style="italic">(skipped)</text>
+
+  <text x="193" y="380" text-anchor="middle" fill="#64748b" font-size="8.5">When a leaf CF fills up,</text>
+  <text x="193" y="391" text-anchor="middle" fill="#64748b" font-size="8.5">it splits into two children.</text>
+
+  <!-- LDCF Summary Card -->
+  <rect x="622" y="232" width="224" height="154" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="734" y="253" text-anchor="middle" fill="#1e293b" font-size="10.5" font-weight="700">LDCF Key Idea</text>
+
+  <text x="636" y="276" fill="#334155" font-size="9.3" font-weight="600">• Sub-linear lookup cost:</text>
+  <text x="644" y="290" fill="#475569" font-size="8.8">Routes directly along the prefix</text>
+  <text x="644" y="302" fill="#475569" font-size="8.8">path instead of scanning all c CFs.</text>
+
+  <text x="636" y="322" fill="#334155" font-size="9.3" font-weight="600">• Implicit prefix savings:</text>
+  <text x="644" y="336" fill="#475569" font-size="8.8">Path bits need not be stored inside</text>
+  <text x="644" y="348" fill="#475569" font-size="8.8">the leaf sub-filters.</text>
+
+  <text x="636" y="368" fill="#b45309" font-size="8.7" font-weight="600">Caveat: tree balance &amp; entropy</text>
+  <text x="636" y="380" fill="#b45309" font-size="8.7">depend on hash uniformity / splits.</text>
+</svg>

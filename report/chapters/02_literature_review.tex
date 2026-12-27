@@ -1,0 +1,311 @@
+\section{Literature Review and Taxonomy}
+\label{sec:lit-review}
+
+This section surveys Approximate Membership Query (AMQ) architectures across three primary lineages: bit-array \emph{Bloom} filters, partial-key hashing \emph{Cuckoo} filters, and metadata-encoded \emph{Quotient} filters, followed by unified resizing frameworks, theoretical lower bounds, and a classification of expansion techniques. Following Section~\ref{sec:requirements}, each family is evaluated primarily against elastic scalability with controlled FPR (R1), online insertion and safe deletion (R2), and operational and space efficiency (R3). Figure~\ref{fig:amq-lineage} illustrates the relationship between semi-static building blocks and their dynamic extensions.
+
+\begin{figure}[htbp]
+    \centering
+    \includesvg[width=\textwidth]{graphics/amq-lineage}
+    \caption{Taxonomy of the reviewed AMQ filter lineages grouped by mutability (static, semi-static, bounded dynamic, and unbounded dynamic)~\cite{pandey2024beyond}.}
+    \label{fig:amq-lineage}
+\end{figure}
+
+\subsection{Bloom Filter Lineage (Bit-Array Paradigm)}
+
+\subsubsection{Standard, Partitioned, and Cache-Blocked Bloom Filters}
+
+The standard Bloom filter (BF)~\cite{bloom1970space} stores an $m$-bit array $B$ initialized to zero and uses $k$ independent hash functions $h_1, \dots, h_k : \mathcal{U} \to \{0, \dots, m-1\}$. Inserting an element $x$ sets $B[h_j(x)] \gets 1$ for all $j \in \{1, \dots, k\}$; querying returns \texttt{true} if and only if all $k$ positions equal $1$. Both insertions and lookups run in $\mathcal{O}(k)$ time (with zero expansion capability). After inserting $n$ distinct elements under uniform independent hashing, the probability that any given bit remains $0$ is $(1 - 1/m)^{kn} \approx e^{-kn/m}$, yielding the standard FPR approximation
+\begin{equation}
+    \varepsilon \approx \left(1 - e^{-kn/m}\right)^k.
+    \label{eq:bf-fpr}
+\end{equation}
+For fixed $m/n$, $\varepsilon$ is minimized at $k = \frac{m}{n}\ln 2$, requiring
+\begin{equation}
+    \frac{m}{n} = -\frac{\ln \varepsilon}{(\ln 2)^2} \approx 1.44 \log_2(1/\varepsilon)
+\end{equation}
+bits per element, a factor $\log_2 e \approx 1.44$ above the $\log_2(1/\varepsilon)$ static AMQ lower bound~\cite{carter1978exact}. While simple and fast for cache-resident workloads, a standard BF is semi-static and insert-only (violating R1 and R2), and scatters up to $k$ random memory accesses across $B$ when $m$ exceeds LLC capacity.
+
+\paragraph{Partitioned Bloom Filters and Weak Spots.}
+In a \emph{Partitioned Bloom Filter} (PBF)~\cite{almeida2023case}, the $m$-bit array is divided into $k$ disjoint partitions of size $m/k$, with hash function $h_j$ mapping exclusively into partition $j$. Because each element sets and tests strictly $k$ distinct positions across disjoint slices, every non-member experiences an identical per-element FPR equal to the global average:
+\begin{equation}
+    \varepsilon_{\mathrm{PBF}} = \left(1 - \left(1 - \frac{k}{m}\right)^n\right)^k \approx \left(1 - e^{-kn/m}\right)^k.
+    \label{eq:pbf-fpr}
+\end{equation}
+Software libraries often avoid PBFs on the belief that their global FPR is slightly worse than that of a standard BF (exact standard-BF analyses show the gap is smaller than the classic approximation suggests). Almeida~\cite{almeida2023case} demonstrates a decisive advantage of PBFs by analyzing the \emph{per-element} FPR distribution: in a standard BF, intra-element hash collisions can leave a query element $x$ with $d < k$ distinct probed bits, turning such elements into \emph{weak spots} whose FPR is substantially higher than the global average---a serious hazard whenever keys are tested repeatedly against many filters (e.g., packet forwarding).
+
+This weakness becomes severe when standard BFs employ \emph{naive double hashing}, $g_j(x) = (h_1(x) + j\,h_2(x)) \bmod m$ for $j \in \{0, \dots, k-1\}$, as found in several mainstream libraries~\cite{almeida2023case}:
+\begin{enumerate}
+    \item \emph{Self-collisions:} If $h_2(x) = 0$ (or shares a large factor with $m$), probes collapse onto fewer than $k$ distinct positions (potentially a single bit when $h_2(x) = 0$).
+    \item \emph{Reverse full-set overlap:} Because a standard BF treats its $k$ probes as an unordered \emph{set} rather than a sequence, two distinct elements $x, y$ produce identical bit sets whenever $h_1(y) \equiv h_1(x) + (k-1)h_2(x) \pmod m$ and $h_2(y) \equiv -h_2(x) \pmod m$.
+    \item \emph{Partial overlap:} Distinct elements sharing $h_2(x) \equiv h_2(y) \pmod m$ suffer correlated runs of overlapping probe positions.
+\end{enumerate}
+PBFs eliminate all three pathologies---even under naive double hashing---because indexing disjoint partitions in order turns the $k$ probes into an ordered sequence with no cross-function bit collisions~\cite{almeida2023case}. Moreover, disjoint partitions facilitate SIMD parallelism, sampling, retirement/shrinking, and set-disjointness tests. Like the standard BF, however, a standalone PBF remains semi-static, insert-only, and can touch up to $k$ cache lines when $m$ exceeds LLC.
+
+\paragraph{Cache-Blocked, Register-Blocked, and Cache-Sectorized Variants.}
+The \emph{Blocked Bloom Filter} (BBF)~\cite{putze2009cache} addresses cache-locality overhead by partitioning $B$ into fixed-size blocks aligned to a CPU cache line (typically $512$~bits). A primary hash selects one block, and all $k$ probes fall within it, reducing main-memory cache misses from up to $k$ to at most $1$ per lookup. The trade-off is Poisson-distributed load imbalance across blocks: overloaded blocks exhibit higher bit densities, raising overall FPR relative to a standard BF of identical memory and $k$---most noticeably at low target error rates---and therefore requiring more than $1.44\log_2(1/\varepsilon)$ bits per element to match the same $\varepsilon$.
+
+Extending this idea to modern wide-SIMD CPUs, Lang et al.~\cite{lang2019performance} introduce two further semi-static variants: \emph{register-blocked} BFs, which shrink each block to a single $32$-bit or $64$-bit processor word so all $k$ bits are tested via one word load and one bitwise comparison (maximizing throughput, though using only $1/8$ or $1/16$ of a cache line per lookup and trading higher FPR), and \emph{cache-sectorized} BFs, which organize cache-line blocks into word-sized sectors to improve the FPR--throughput balance over pure register blocking. All blocked designs remain semi-static and insert-only (violating R1 and R2).
+
+\subsubsection{Counting and $d$-left Counting Bloom Filters}
+
+To support deletions (R2), the \emph{Counting Bloom Filter} (CBF)~\cite{fan2000summary} replaces each single bit of $B$ with a $w$-bit counter. Insertion increments the $k$ hashed counters, deletion decrements them (assuming the deleted element is present in $S$), and lookup checks whether all $k$ counters are nonzero---all in $\mathcal{O}(k)$ time. Using $w = 4$ bits per entry makes counter overflow negligible under typical workloads~\cite{fan2000summary}, but expands memory usage by $4\times$ relative to a standard BF---approximately $5.76\log_2(1/\varepsilon)$ bits per element---and still leaves capacity fixed (failing R1).
+
+The \emph{$d$-left Counting Bloom Filter} ($d$-left CBF)~\cite{bonomi2006improved} substantially reduces this overhead by abandoning the pure bit-array layout in favor of a bucketized hash table partitioned into $d$ subtables. Using $d$-left hashing to balance bucket occupancy, it applies a reversible permutation to map each element to one candidate bucket per subtable and stores a compact fingerprint alongside a small counter. Compared to a standard 4-bit CBF at the same FPR, $d$-left CBF typically halves memory consumption ($\approx 2.9\log_2(1/\varepsilon)$ bits per element) while retaining deletion support and $\mathcal{O}(d)$ operations~\cite{bonomi2006improved}. Conceptually, it marks an early shift from anonymous bit arrays toward fingerprint-based hash tables, though it remains fixed-capacity.
+
+\begin{figure}[htbp]
+    \centering
+    \includesvg[width=0.96\textwidth]{graphics/bloom-filter-diagram}
+    \caption{Comparison of core Bloom-lineage layouts: (a)~standard BF~\cite{bloom1970space} illustrating a bit collision and false positive, (b)~Blocked BF~\cite{putze2009cache} confining all $k$ probes to a single cache-line block, and (c)~Counting BF~\cite{fan2000summary} replacing bits with 4-bit counters to enable safe deletion.}
+    \label{fig:bloom-variants}
+\end{figure}
+
+\subsubsection{Dynamic, Scalable, and Elastic Bloom Filters}
+
+Chaining designs attempt to satisfy R1 by allocating additional Bloom-family sub-filters on demand. The \emph{Dynamic Bloom Filter} (DBF)~\cite{guo2010dynamic} maintains a linked list of $c$ homogeneous sub-filters, each with fixed capacity $n_0$ and target FPR $\varepsilon_0$ (using CBFs when deletions are required). Once the active sub-filter reaches $n_0$ elements, a new empty sub-filter is appended. Insertion takes $\mathcal{O}(k)$ time on the active filter (or $\mathcal{O}(ck)$ if checking for duplicates), while negative queries and deletions must probe all $c$ sub-filters, degrading worst-case latency to $\mathcal{O}(ck)$. Moreover, because a negative element triggers a false positive if it matches \emph{any} sub-filter, the aggregate FPR grows with chain length:
+\begin{equation}
+    \varepsilon_{\mathrm{agg}} = 1 - (1 - \varepsilon_0)^c \approx c\,\varepsilon_0 \quad (\text{for small } c\,\varepsilon_0).
+    \label{eq:chain-fpr}
+\end{equation}
+Consequently, DBF fails to bound FPR under unbounded growth unless $\varepsilon_0$ is chosen conservatively in advance.
+
+The \emph{Scalable Bloom Filter} (SBF)~\cite{almeida2007scalable} resolves DBF's FPR drift by chaining \emph{partitioned} BF slices with geometrically growing capacities and geometrically tightening error rates. Starting from an initial slice with capacity $n_0$ and FPR $\varepsilon_0 = \varepsilon_{\mathrm{target}}(1 - r)$ for a tightening ratio $r \in (0, 1)$, slice $i$ ($i \ge 0$) is configured with capacity $n_0 s^i$ (typically $s = 2$ or $4$) and error rate $\varepsilon_i = \varepsilon_0 r^i$. The cumulative FPR across any number of slices therefore remains bounded:
+\begin{equation}
+    \varepsilon_{\mathrm{agg}} = 1 - \prod_{i=0}^{c-1} (1 - \varepsilon_0 r^i) \le \sum_{i=0}^{\infty} \varepsilon_0 r^i = \frac{\varepsilon_0}{1 - r} = \varepsilon_{\mathrm{target}}.
+    \label{eq:sbf-fpr}
+\end{equation}
+Letting $N = n/n_0$ denote the normalized growth factor, SBF maintains $c = \Theta(\log_s N)$ slices. Assuming the standard $P = 1/2$ optimal fill ratio per slice~\cite{almeida2007scalable}, geometric tightening $\varepsilon_i = \varepsilon_0 r^i$ gives $\log_2(1/\varepsilon_i) = \log_2(1/\varepsilon_0) + i\log_2(1/r)$, so slice $c-1$ allocates $\approx 1.44\log_2(1/\varepsilon_0) + \Theta(\lg N)$ bits per element (and, because slice capacities grow geometrically, the weighted average across all slices also carries a $+\Theta(\lg N)$ term) using $k_i \approx k_0 + i\log_2(1/r)$ hash probes (where $k_0 \approx \lceil\log_2(1/\varepsilon_0)\rceil$). Thus insertion into the active slice costs $\mathcal{O}(k_{c-1}) = \mathcal{O}(\lg N)$, while negative lookups must scan all $c = \Theta(\lg N)$ slices in $\mathcal{O}\bigl(\sum_{i=0}^{c-1} k_i\bigr) = \mathcal{O}(\lg^2 N)$ time (equivalently $\mathcal{O}(c\bar{k})$ for mean hash count $\bar{k} = \Theta(\lg N)$). (By contrast, polynomial tightening $\varepsilon_i = \Theta(\varepsilon_{\mathrm{target}}/(i+1)^2)$ on constant-time fingerprint filters adds only $\mathcal{O}(\lg\lg N)$ bits per key with $\mathcal{O}(1)$ insertion and $\mathcal{O}(\lg N)$ lookup; see Table~\ref{tab:expansion-methods}.) SBF also lacks safe deletions unless backed by counting slices, reintroducing multi-bit counter overhead.
+
+The \emph{Elastic Bloom Filter} (EBF)~\cite{wu2022elastic} represents a notable attempt within the Bloom paradigm to achieve both deletion (R2) and FPR-bounded expansion (R1) without chaining. EBF pairs a standard $m$-bit BF in fast memory with an auxiliary array of $m$ buckets in slower memory; inserting an element sets $k$ bits in the BF and stores $k$ corresponding ``elastic fingerprints'' (each stored in a slot of width $F_{\mathrm{slot}}$ bits, up to maximum width $F$) in the mapped buckets. Lookups consult only the fast BF ($\mathcal{O}(k)$), preserving single-structure query speed. Deletions remove the element's $k$ fingerprints from the auxiliary buckets ($\mathcal{O}(k)$) and clear a BF bit only when its corresponding bucket empties (preserving zero false negatives provided only present elements are deleted). When a bucket overflows or the BF's set-bit ratio exceeds a threshold $\Omega$ (bounding FPR by $\Omega^k$), EBF doubles both structures, scans all $m$ buckets ($\mathcal{O}(m)$ resize cost, $\mathcal{O}(k)$ amortized insert), and releases one bit from each elastic fingerprint to route entries into the expanded space. Although EBF bridges Bloom arrays and fingerprint-stealing designs, three limitations restrict its general-purpose use: (i)~storing $k$ auxiliary fingerprints per element adds at least $k F_{\mathrm{slot}}$ bits per element (plus bucket slack) beyond the $m/n$ BF bits, yielding substantial total memory overhead outside tiered fast/slow memory settings; (ii)~doubling requires a full scan across all $m$ buckets, causing resize pauses; and (iii)~expansion stops once the finite fingerprint width $F$ is exhausted.
+
+\begin{figure}[htbp]
+    \centering
+    \includesvg[width=0.96\textwidth]{graphics/dynamic-scalable-bf-diagram}
+    \caption{Chaining-based Bloom extensions: (a)~Dynamic BF~\cite{guo2010dynamic} appends homogeneous sub-filters, causing both negative-query latency and aggregate FPR to grow with chain length $c$; (b)~Scalable BF~\cite{almeida2007scalable} tightens FPR geometrically across expanding slices to bound aggregate FPR, at the cost of rising $k_i$ and continued multi-slice scans.}
+    \label{fig:dbf-sbf}
+\end{figure}
+
+\subsection{Cuckoo Filter Lineage (Partial-Key Hashing)}
+
+\subsubsection{Semi-Static and Cache-Optimized Variants}
+
+\begin{figure}[htbp]
+    \centering
+    \includesvg[width=0.96\textwidth]{graphics/cuckoo-filter-diagram}
+    \caption{Partial-key cuckoo hashing in a Cuckoo Filter~\cite{fan2014cuckoo} ($b = 4$ slots per bucket). When both candidate buckets $i_1$ and $i_2$ are full, an existing fingerprint (\texttt{4C}) is evicted and relocated solely from its current bucket index and fingerprint via XOR.}
+    \label{fig:cuckoo-filter}
+\end{figure}
+
+The \emph{Cuckoo Filter} (CF)~\cite{fan2014cuckoo} replaces Bloom bit arrays with a compact bucketized hash table of $m$ buckets (power of two), each storing $b$ slots of $f$-bit fingerprints (typically $b = 4$, reserving fingerprint $0$ to mark empty slots). Using \emph{partial-key cuckoo hashing}, an element $x$ with non-zero fingerprint $f_x = \mathrm{fingerprint}(x)$ maps to two candidate buckets in $\{0, \dots, m-1\}$:
+\begin{equation}
+    i_1(x) = \mathrm{hash}(x) \bmod m, \qquad i_2(x) = \bigl(i_1(x) \oplus \mathrm{hash}(f_x)\bigr) \bmod m.
+    \label{eq:cf-index}
+\end{equation}
+Because a query compares against up to $2b$ slots and fingerprint $0$ is reserved to mark empty slots (leaving $2^f - 1$ valid fingerprints), the FPR is bounded by $\varepsilon \le 1 - \bigl(1 - (2^f - 1)^{-1}\bigr)^{2b} \approx 2b / 2^f$ (for $2^f \gg 1$), requiring $f \approx \lceil \log_2(2b/\varepsilon) \rceil$ bits per fingerprint. At load factor $\alpha$ ($\approx 0.95$ for $b = 4$), CF uses $f/\alpha$ bits per element---and saves roughly $1$~bit per slot via semi-sorting for $b = 4$, giving $(f-1)/\alpha$ bits per element---often outperforming standard BFs in space at target FPRs below $3\%$~\cite{fan2014cuckoo}.
+
+Two prominent semi-static variants optimize CF's throughput and space efficiency without adding unbounded elasticity:
+\begin{itemize}
+    \item \textbf{Morton Filter}~\cite{breslow2018morton} compresses groups of logical buckets into memory-aligned blocks consisting of a tightly packed Fingerprint Storage Array, a Fullness Counter Array, and an Overflow Tracking Array (OTA). By biasing insertions toward the primary bucket and recording relocations in the OTA, negative queries frequently skip the alternate bucket whenever the primary OTA bit is unset, improving throughput, memory locality, and effective FPR relative to standard CF while preserving $\mathcal{O}(1)$ operations. (While the original PVLDB~2018 design~\cite{breslow2018morton} is fixed-capacity, its 2020 \emph{VLDB Journal} extension~\cite{breslow2020morton} introduces self-resizing, though with FPR growth across repeated resizes.)
+
+    \item \textbf{Vacuum Filter}~\cite{wang2019vacuum} lifts CF's power-of-two table-size constraint and improves spatial locality by restricting each item's alternate bucket to a contiguous local range determined by its fingerprint and primary bucket index. Combined with semi-sorting, Vacuum Filter maintains high load factors ($\approx 95\%$ for $b = 4$) and improves cache performance and space efficiency over both BF and CF in $\mathcal{O}(1)$ time. Although the authors also outline a rebuild-based resizing procedure, the core structure remains tuned for fixed-capacity deployment rather than incremental dynamic scaling.
+\end{itemize}
+
+\subsubsection{Dynamic and Logarithmic Dynamic Cuckoo Filters}
+
+The \emph{Dynamic Cuckoo Filter} (DCF)~\cite{chen2017dynamic} extends CF to support dynamic cardinality (R1) via linear chaining (analogous to DBF). DCF maintains a linked list of $c$ homogeneous CFs, appending a new CF whenever an insertion fails after exceeding the kick-out limit ($\mathcal{O}(1)$ expected insertion into the active CF; unbounded expansions). Deletions locate and remove the matching fingerprint across the list, and an optional compaction routine merges under-utilized sub-filters after sustained deletions. While simple and deletion-capable, DCF inherits both drawbacks of homogeneous chaining: worst-case negative lookup and deletion latencies grow linearly as $\mathcal{O}(c)$ with chain length $c$, and aggregate FPR increases according to Equation~\eqref{eq:chain-fpr} unless fingerprints are conservatively over-provisioned at initialization.
+
+The \emph{Logarithmic Dynamic Cuckoo Filter} (LDCF)~\cite{zhang2021logarithmic} reduces DCF's linear query overhead by organizing sub-filters into a multi-level binary tree. When a CF reaches capacity, it splits recursively into two child CFs partitioned by fingerprint prefix bits. Queries and deletions follow the prefix path directly to the matching branch, reducing lookup cost from scanning all $c$ sub-filters to traversing tree depth $\mathcal{O}(\lg c)$ (reaching a single leaf CF in balanced trees), while common prefix bits are implied by the tree path and omitted from leaf storage to save memory~\cite{zhang2021logarithmic}. However, tree balance depends on hash uniformity, and omitting prefix bits relies on a \emph{finite} initial fingerprint budget: as tree depth grows across many expansions, the remaining stored suffix shrinks unless fingerprints are lengthened or re-hashed.
+
+\begin{figure}[htbp]
+    \centering
+    \includesvg[width=0.96\textwidth]{graphics/dcf-ldcf-diagram}
+    \caption{Dynamic Cuckoo scaling strategies: (a)~Dynamic CF~\cite{chen2017dynamic} links homogeneous CFs in a linear list, requiring $\mathcal{O}(c)$ worst-case scans and allowing aggregate FPR drift; (b)~Logarithmic Dynamic CF~\cite{zhang2021logarithmic} recursively splits full CFs into a binary tree keyed by fingerprint prefix bits, routing queries directly to the matching branch and omitting common prefix bits from leaf storage.}
+    \label{fig:dcf-ldcf}
+\end{figure}
+
+\subsubsection{Bamboo Filter}
+
+The \emph{Bamboo Filter}~\cite{wang2022bamboo} targets the stop-the-world pauses and memory steps caused by whole-filter doubling and filter-level chaining. Rather than allocating entire new CFs on demand, it expands and contracts incrementally at the granularity of small \emph{mini-filters} (groups of buckets) using \emph{partial-key linear hashing}, allowing capacity to grow or shrink smoothly with localized data movement rather than full-table rehashing. Overflowing buckets temporarily absorb displaced fingerprints via linked overflow chains to prevent blocking or failed insertions before a split completes.
+
+Bamboo Filter supports $\mathcal{O}(1)$ amortized insertions, lookups, and deletions (subject to overflow-chain traversal in the worst case), reduces resize tail latency spikes, and supports online contraction following deletions---reporting $2.12\times$ the lookup throughput of LDCF~\cite{wang2022bamboo}. Its primary trade-offs are overflow-chain overhead (pointer/node metadata and degraded locality under rapid insertion bursts before splits catch up) and finite expansion bounds if fixed-width partial-key fingerprints are not widened across repeated split rounds. Together with unified frameworks such as Dynamic Flat Filter~\cite{du2026dynamic} (Section~\ref{sec:unified}), Bamboo Filter represents a leading Cuckoo-lineage candidate for dynamic AMQ benchmarking.
+
+\subsection{Quotient Filter Lineage (Quotienting and Metadata)}
+
+\subsubsection{Semi-Static and Cache-Optimized Variants}
+
+The \emph{Quotient Filter} (QF)~\cite{bender2012dont} stores a $p$-bit hash $h(x)$ compactly in an open-addressed hash table of $2^q$ slots by splitting it into a $q$-bit \emph{quotient} $q(x)$ (MSBs in the canonical presentation) and an $r = p - q$-bit \emph{remainder} $r(x)$ (LSBs). Instead of storing $q(x)$ explicitly, QF places $r(x)$ at a slot determined by $q(x)$ using linear probing, keeping all remainders sharing the same quotient contiguous (a \emph{run}) and runs sorted by canonical quotient within contiguous occupied sequences (\emph{clusters}). Three metadata bits per slot---\texttt{is\_occupied}, \texttt{is\_continuation}, and \texttt{is\_shifted}---allow exact reconstruction of each entry's original quotient.
+
+Because the full $p$-bit hash is recoverable, QF natively supports safe deletions (R2), duplicate tracking, lossless merging, and \emph{bounded} doubling by transferring one bit from each stored remainder to the quotient ($q \gets q+1$, $r \gets r-1$)~\cite{bender2012dont}. With $r$-bit remainders at load factor $\alpha = n / 2^q$, the FPR satisfies
+\begin{equation}
+    \varepsilon = 1 - \left(1 - 2^{-(q+r)}\right)^n \approx \frac{\alpha}{2^r} \le \frac{1}{2^r},
+    \label{eq:qf-fpr}
+\end{equation}
+requiring approximately $(3 + r)/\alpha$ bits per element (where $r \approx \log_2(\alpha/\varepsilon)$). Operations run in $\mathcal{O}(1)$ expected time at moderate load, but cluster elongation degrades latency as $\alpha \to 1$. Moreover, its bit-stealing resize supports at most $r$ expansions (terminating when remainder bits are exhausted) while doubling $\varepsilon$ at each expansion for fixed $p$.
+
+Two semi-static successors substantially improve QF's space--time efficiency:
+\begin{itemize}
+    \item \textbf{Counting / Rank-and-Select Quotient Filter (CQF/RSQF)}~\cite{pandey2017general} replaces QF's three metadata bits per slot with a compact rank-and-select layout: an \texttt{occupieds} bit vector, a \texttt{runends} bit vector, and one 8-bit offset per 64-slot block, reducing metadata overhead to $2.125$~bits per slot~\cite{pandey2024beyond}. Using hardware bit-manipulation instructions (e.g., \texttt{popcnt} and select) within 64-slot blocks, CQF maintains fast $\mathcal{O}(1)$ expected lookups, insertions, and deletions up to roughly $95\%$ load factor ($\approx (2.125 + r)/\alpha$ bits per element), supports lossless merging, and encodes duplicate counts inline without separate counter arrays. Like QF, its native bit-sacrifice doubling offers at most $r$ expansions with rising $\varepsilon$.
+
+    \item \textbf{Vector Quotient Filter (VQF)}~\cite{pandey2021vector} combines power-of-two-choice hashing with cache-line-sized blocks to eliminate both long linear-probing clusters and cuckoo relocation cascades. Each element hashes to two candidate blocks (computing the alternate index via the XOR partial-key trick to preserve deletion support) and is placed into the less loaded block without evicting existing items. Within each block, fingerprints are further quotiented into nested mini-buckets using a bit-vector boundary encoding ($2.914$~metadata bits per slot~\cite{pandey2024beyond}) amenable to SIMD vectorization. VQF probes two cache lines per lookup/delete, writes to one cache line per insertion ($\mathcal{O}(1)$ worst-case), and achieves load factors around $93\%$ ($\approx (2.914 + r)/\alpha$ bits per element), but remains fixed-capacity (zero built-in expansions).
+\end{itemize}
+
+\subsubsection{InfiniFilter and Aleph Filter}
+
+\begin{figure}[htbp]
+    \centering
+    \includesvg[width=0.96\textwidth]{graphics/quotient-infinifilter-diagram}
+    \caption{(a)~Standard Quotient Filter layout~\cite{bender2012dont} showing quotient/remainder splitting (quotient in MSBs), runs, clusters, and the three metadata bits per slot. (b)~Variable-length fingerprint expansion in InfiniFilter~\cite{dayan2023infinifilter} (reversed convention: canonical slot address in LSBs): doubling shifts each stored slot right, transferring the fingerprint LSB into the MSB of the slot address while new entries retain full fingerprint width. Aleph Filter~\cite{dayan2024aleph} duplicates void entries inside the main table to keep queries $\mathcal{O}(1)$.}
+    \label{fig:quotient-infinifilter}
+\end{figure}
+
+To overcome QF and CQF's finite expansion ceiling without falling back on per-expansion chaining, \emph{InfiniFilter}~\cite{dayan2023infinifilter} builds a Quotient-based hash table storing \emph{variable-length fingerprints}. Following the opposite bit convention from standard QF~\cite{bender2012dont}, InfiniFilter places the canonical slot address in the \emph{LSBs} of the mother hash and the fingerprint in the more significant bits. Each slot pairs a fingerprint fragment with a unary-encoded \emph{age counter} (of the form $0\dots 01$) recording how many doublings ago the element was inserted. On saturation, the table doubles, increments every existing entry's age counter, and transfers the LSB of each fingerprint into the MSB of its canonical slot address---shrinking old fingerprints by one bit while preserving uniform slot width. Crucially, newly inserted elements receive full-length fingerprints (zero age counter), keeping the majority of entries long because doublings make recent entries dominate geometrically. InfiniFilter supports deletions and key \emph{rejuvenation} (re-inserting a queried key at full fingerprint width when external key access is available). Once an un-rejuvenated entry loses all remaining fingerprint bits (a \emph{void entry}), it moves into a smaller \emph{Secondary InfiniFilter}; when void entries later arise there, it is sealed into a chain of auxiliary hash tables, extending growth well beyond QF's $r$-step ceiling (up to $2^F$ expansions in the Fixed-Width regime and unbounded $\infty$ expansions in the Widening regime).
+
+Dayan et al.~\cite{dayan2023infinifilter} analyze two regimes (letting $N$ denote growth/data size relative to initial capacity and $F$ the initial fingerprint length): in the \emph{Fixed-Width} regime, each hash table spans $F$ expansions, yielding $\mathcal{O}(\lg N / F)$ auxiliary tables, $\mathcal{O}(2^{-F}\lg N)$ FPR, and $F$ fingerprint bits per key (plus metadata/age bits); in the \emph{Widening} regime, slot widths grow by $\mathcal{O}(\lg\lg N)$ bits to hold FPR at $\mathcal{O}(2^{-F})$ while lowering query/delete cost to $\mathcal{O}(\lg N / (F + \lg\lg N))$~\cite{dayan2024aleph}. In both regimes, worst-case queries, deletes, and rejuvenations lose $\mathcal{O}(1)$ complexity once the auxiliary chain grows.
+
+The \emph{Aleph Filter}~\cite{dayan2024aleph} restores $\mathcal{O}(1)$ query latency while keeping amortized $\mathcal{O}(1)$ insertions and deletions across repeated expansions (up to $2^F$ in Fixed-Width, and unbounded $\infty$ in Widening and Predictive regimes). Rather than forcing queries to probe the secondary/auxiliary chain, Aleph Filter \emph{duplicates} every void entry inside the \emph{main} hash table across both canonical slots it could occupy after each doubling, so lookups never leave the main table. It still maintains the secondary and auxiliary hash tables in the background solely to store original mother hashes of void entries: deleting a void entry writes a \emph{tombstone} in the main table and defers duplicate cleanup until the next expansion, where the mother hash locates and removes all duplicates at amortized $\mathcal{O}(1)$ cost~\cite{dayan2024aleph}. Beyond the Fixed-Width and Widening regimes, Aleph Filter introduces a \emph{Predictive} regime: given a conservative estimate of eventual dataset growth, it achieves a memory-versus-FPR trade-off on par with static filters while keeping $\mathcal{O}(1)$ queries, amortized $\mathcal{O}(1)$ updates, and unbounded expandability~\cite{dayan2024aleph}. Its main practical trade-off is higher implementation complexity around void-entry duplication and tombstone-based cleanup, alongside tuning sensitivity to the anticipated growth estimate.
+
+\subsection{Unified Frameworks and Related Context}
+\label{sec:unified}
+
+\paragraph{Dynamic Flat Filter.}
+Unlike designs that embed resizing rules inside a single data-structure layout, the \emph{Dynamic Flat Filter} (DFF)~\cite{du2026dynamic} is a unified framework that decouples dynamic scaling from core fingerprint-based filter logic. DFF manages a variable-sized collection of independent \emph{segments}, each reusing an unmodified base filter (demonstrated with both Cuckoo and Quotient filters via fewer than 60 lines of integration code~\cite{du2026dynamic}). Keeping all segments in a flat organization indexed by a lightweight lookup table enables $\mathcal{O}(1)$ insertion, query, and deletion while resizing incrementally at segment granularity---avoiding both multi-filter chain scans and full-table doubling pauses. DFF also incorporates a fingerprint-growth strategy to keep FPR essentially constant across unbounded growth.
+
+\paragraph{Static and Insert-Only Semi-Static Baselines.}
+Modern \emph{static} immutable filters constructed via peeling or linear systems---notably XOR~\cite{graf2020xor}, Binary Fuse~\cite{graf2022binary}, and Ribbon~\cite{dillinger2021ribbon} filters---approach the $\log_2(1/\varepsilon)$ information-theoretic bound with fast $\mathcal{O}(1)$ lookups (e.g., $\approx 1.23\log_2(1/\varepsilon)$ for XOR, $\approx 1.08$--$1.13\log_2(1/\varepsilon)$ for Binary Fuse, and down to $<1.01\log_2(1/\varepsilon)$ for bumped Ribbon constructions~\cite{dillinger2021ribbon}), though they prohibit online insertions and deletions entirely. Similarly, the \emph{Prefix Filter}~\cite{even2022prefix} improves space and speed over standard BFs for fixed-capacity insert-only workloads, but omits deletion and elastic expansion. These structures serve as practical space/throughput lower-bound baselines.
+
+\paragraph{Theoretical Space Lower Bounds.}
+Dynamic capabilities carry inherent information-theoretic costs beyond the static $n\log_2(1/\varepsilon)$ bound~\cite{carter1978exact}. Lovett and Porat~\cite{lovett2013space} prove that dynamic filters (even insert-only ones) with constant error probability $\varepsilon > 0$ cannot achieve the static limit, requiring at least $C(\varepsilon)\,n\log_2(1/\varepsilon)$ bits for some constant $C(\varepsilon) > 1$. When final cardinality $n$ is unknown in advance, Pagh, Segev, and Wieder~\cite{pagh2013approximate} show that growing filters incur an additional $\Omega(\log\log n)$ bits per element beyond $n\log_2(1/\varepsilon)$. More recently, Kuszmaul and Walzer~\cite{kuszmaul2024space} establish new information-theoretic space lower bounds for both value-dynamic retrieval (at least $nv + \Omega(n)$ bits) and dynamic filters supporting insertions and deletions, separating them strictly from static constructions. Together, these results explain why R1 and R2 inevitably require extra bits per element relative to static filters.
+
+\subsection{Classification of Filter Expansion Techniques}
+
+Complementing the lineage view above, Dayan et al.~\cite{dayan2023infinifilter} classify filter-expansion strategies by how they balance query/delete cost, insertion cost, FPR stability, fingerprint width, and maximum expansions. Table~\ref{tab:expansion-methods} reproduces that baseline classification (adapted to our citations) and appends the InfiniFilter~\cite{dayan2023infinifilter} and Aleph Filter~\cite{dayan2024aleph} regimes for direct comparison.
+
+\begin{table}[htbp]
+\centering
+\caption{Classification of filter expansion techniques, adapted from Dayan et al.~\cite{dayan2023infinifilter} and extended with Aleph Filter~\cite{dayan2024aleph}. Here $F$ is the initial fingerprint length (bits), $N = n/n_0$ is the normalized data size (ratio of final to initial capacity), and $N_{\mathrm{est}}$ is a conservative estimate of final $N$, so linear chaining creates $O(N)$ sub-filters and doubling performs $O(\lg N)$ expansions. No baseline method in the top group simultaneously scales query/delete latency, FPR, memory, and expansion count.}
+\label{tab:expansion-methods}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}Xccccc@{}}
+\toprule
+\textbf{Expansion Technique} & \textbf{Query / Delete} & \textbf{Insert} & \textbf{FPR} & \textbf{FP Bits / Key} & \textbf{Max.\ Exp.} \\
+\midrule
+Linear Chaining (e.g., DBF~\cite{guo2010dynamic}, DCF~\cite{chen2017dynamic}) & $O(N)$ & $O(1)$ & $O(2^{-F}\cdot N)$ & $F$ & $\infty$ \\
+Geom.\ Chaining (fixed $\varepsilon_i$) & $O(\lg N)$ & $O(1)$ & $O(2^{-F}\cdot \lg N)$ & $F$ & $\infty$ \\
+Geom.\ Chaining \& Growing Mem.\textsuperscript{\dag} & $O(\lg N)$ & $O(1)$ & $O(2^{-F})$ & $F + O(\lg\lg N)$ & $\infty$ \\
+Fingerprint Sacrifice (e.g., QF~\cite{bender2012dont}, CQF~\cite{pandey2017general}) & $O(1)$ & $O(1)$ & $O(2^{-F}\cdot N)$ & $F - O(\lg N)$ & $F$ \\
+\midrule
+InfiniFilter (Fixed-Width)~\cite{dayan2023infinifilter} & $O(\lg N / F)$ & $O(1)$ & $O(2^{-F}\cdot \lg N)$ & $F$ & $2^F$ \\
+InfiniFilter (Widening)~\cite{dayan2023infinifilter} & $O(\lg N / (F + \lg\lg N))$ & $O(1)$ & $O(2^{-F})$ & $F + O(\lg\lg N)$ & $\infty$ \\
+Aleph Filter (Fixed-Width)~\cite{dayan2024aleph} & $O(1)$\textsuperscript{*} & $O(1)$\textsuperscript{*} & $O(2^{-F}\cdot \lg N)$ & $F$ & $2^F$ \\
+Aleph Filter (Widening)~\cite{dayan2024aleph} & $O(1)$\textsuperscript{*} & $O(1)$\textsuperscript{*} & $O(2^{-F})$ & $F + O(\lg\lg N)$ & $\infty$ \\
+Aleph Filter (Predictive)~\cite{dayan2024aleph} & $O(1)$\textsuperscript{*} & $O(1)$\textsuperscript{*} & $O(2^{-F})$ & $F + O(\lg|\lg(N/N_{\mathrm{est}})|)$ & $\infty$ \\
+\bottomrule
+\end{tabularx}
+\par\vspace{2pt}{\scriptsize\textsuperscript{\dag}Bounds shown assume constant-time fingerprint filters with polynomial tightening $\varepsilon_i = \Theta(\varepsilon_{\mathrm{target}}/(i+1)^2)$ as analyzed in~\cite{dayan2023infinifilter}. Classic SBF~\cite{almeida2007scalable} uses partitioned Bloom slices with geometric tightening $\varepsilon_i = \varepsilon_0 r^i$, yielding $O(\lg N)$ insert, $O(\lg^2 N)$ worst-case negative query, and $+O(\lg N)$ bits/element. \textsuperscript{*}Aleph Filter accesses $O(1)$ (one) hash table worst-case for queries (linear-probing cluster scan is $O(1)$ expected); insertions and tombstone-deferred void deletions are amortized $O(1)$~\cite{dayan2024aleph}.}
+\end{table}
+
+\subsection{Comparison Matrices and Practical Variant Selection}
+
+To preserve readability, Tables~\ref{tab:amq-capabilities} and~\ref{tab:amq-complexity} split the comparison of reviewed filters into (i)~architectural capabilities against R1--R3 and (ii)~detailed asymptotic time complexities, space footprints, and maximum expansion counts.
+
+\begin{table}[htbp]
+\centering
+\caption{Capabilities of reviewed AMQ filters against project requirements R1 (elastic scalability with controlled FPR) and R2 (dynamic insertion and safe deletion). Deletions in counting and fingerprint-based filters assume only previously inserted elements are deleted.}
+\label{tab:amq-capabilities}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}llllX@{}}
+\toprule
+\textbf{Filter} & \textbf{Lineage} & \textbf{Delete (R2)} & \textbf{Scalability (R1)} & \textbf{FPR Behavior / Key Trade-Off} \\
+\midrule
+Standard BF~\cite{bloom1970space} & Bloom & No & Semi-static & Degrades $\to 1$ past $n$; weak spots; poor LLC locality \\
+Partitioned BF~\cite{almeida2023case} & Bloom & No & Semi-static & Uniform per-key FPR; immune to naive double-hashing flaws \\
+Blocked / Reg.-Blk.\ BF~\cite{putze2009cache,lang2019performance}\textsuperscript{a} & Bloom & No & Semi-static & Higher FPR variance from block skew; 1-line/1-word probe \\
+Counting BF (4-bit)~\cite{fan2000summary} & Bloom & Yes (counter) & Semi-static & Degrades $\to 1$ past $n$; $\approx 4\times$ BF space overhead \\
+$d$-left CBF~\cite{bonomi2006improved} & Bloom/HT & Yes (counter) & Semi-static & Degrades $\to 1$ past $n$; $\approx 2\times$ BF space; fixed size \\
+DBF~\cite{guo2010dynamic} & Bloom & Only w/ CBF & Unbounded (chain) & Aggregate FPR grows ($\approx c\varepsilon_0$); linear scan \\
+SBF~\cite{almeida2007scalable} & Bloom & No (std.\ slice) & Unbounded (chain) & Bounded ($\le \varepsilon_{\mathrm{target}}$); rising $k_i$ \& slice scans \\
+EBF~\cite{wu2022elastic} & Bloom/FP & Yes (aux.\ bk.) & Bounded (double) & Bounded ($\le \Omega^k$); high aux.\ space; full-table scan \\
+\midrule
+Cuckoo (CF)~\cite{fan2014cuckoo} & Cuckoo & Yes & Semi-static & Fixed cap.; max $2b$ dups per pair; power-of-2 size \\
+Morton~\cite{breslow2018morton} & Cuckoo & Yes & Semi-static\textsuperscript{b} & Fixed cap.; OTA biasing skips alternate bucket often \\
+Vacuum~\cite{wang2019vacuum} & Cuckoo & Yes & Semi-static\textsuperscript{c} & High load ($\approx 95\%$); local alt.\ range; semi-sorting \\
+DCF~\cite{chen2017dynamic} & Cuckoo & Yes & Unbounded (chain) & Aggregate FPR grows ($\approx c\varepsilon_0$); linear scan \\
+LDCF~\cite{zhang2021logarithmic} & Cuckoo & Yes & Bounded (tree) & Prefix bits save space; finite prefix budget; skew risk \\
+Bamboo Filter~\cite{wang2022bamboo} & Cuckoo & Yes & Smooth (mini-filter) & Low resize tail latency \& shrinking; overflow-chain cost \\
+\midrule
+QF~\cite{bender2012dont} & Quotient & Yes & Bounded (double) & Doubles $\varepsilon$ per step; clustering as $\alpha \to 1$ \\
+CQF/RSQF~\cite{pandey2017general} & Quotient & Yes (counting) & Bounded (double) & Doubles $\varepsilon$ per step; inline duplicate counts \\
+VQF~\cite{pandey2021vector} & Quotient & Yes & Semi-static & High throughput (SIMD); fixed cap.\ ($\alpha \approx 0.93$) \\
+InfiniFilter~\cite{dayan2023infinifilter} & Quotient & Yes & Dynamic (chain)\textsuperscript{d} & Stabilized FPR; secondary chain hurts w.c.\ queries \\
+Aleph Filter~\cite{dayan2024aleph} & Quotient & Yes & Dynamic (main dup.)\textsuperscript{d} & Stabilized FPR; $O(1)$ query; aux.\ table for deletes \\
+\midrule
+DFF~\cite{du2026dynamic} & Unified & Yes (inherits) & Unbounded (segment) & Stabilized via FP growth; LUT overhead; very recent \\
+XOR/Fuse/Ribbon~\cite{graf2020xor,graf2022binary,dillinger2021ribbon} & Static & No & Static (immutable) & Fixed $\varepsilon$; near-optimal space; no updates \\
+Prefix~\cite{even2022prefix} & Hybrid & No & Semi-static & Fixed cap.; insert-only; faster/smaller than BF \\
+\bottomrule
+\end{tabularx}
+\par\vspace{2pt}{\scriptsize\textsuperscript{a}Includes cache-sectorized BFs~\cite{lang2019performance}. \textsuperscript{b}Original PVLDB~2018 version~\cite{breslow2018morton} is fixed-capacity; its 2020 journal extension~\cite{breslow2020morton} adds self-resizing with FPR growth. \textsuperscript{c}Outlines rebuild-based resizing only. \textsuperscript{d}Fixed-Width mode supports up to $2^F$ expansions before FPR degrades; Widening (and Aleph Predictive) mode supports unbounded ($\infty$) expansions.}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Asymptotic time complexity, memory footprint (bits per element), and maximum expansion count of reviewed AMQ filters. Notation: $k$ hash probes, $c$ sub-filters/leaves, $d$ subtables, $\alpha$ load factor, $f$ or $r$ fingerprint/remainder bits, $F$ initial fingerprint bits, $F_{\mathrm{slot}}$ auxiliary slot width, $b$ slots/bucket, $m$ bits/buckets, and $N$ normalized growth factor. ``amort.'' = amortized, ``exp.'' = expected, ``w.c.'' = worst-case.}
+\label{tab:amq-complexity}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\textwidth}{@{}llllX@{}}
+\toprule
+\textbf{Filter} & \textbf{Insert} & \textbf{Query / Delete} & \textbf{Max.\ Exp.} & \textbf{Space (bits / element)} \\
+\midrule
+Standard BF~\cite{bloom1970space} & $O(k)$ & $O(k)$ / --- & $0$ & $\approx 1.44\log_2(1/\varepsilon)$ \\
+Partitioned BF~\cite{almeida2023case} & $O(k)$ & $O(k)$ / --- & $0$ & $\approx 1.44\log_2(1/\varepsilon)$ \\
+Blocked / Reg.-Blk.\ BF~\cite{putze2009cache,lang2019performance}\textsuperscript{a} & $O(k)$ (1 blk./word) & $O(k)$ (1 blk./word) / --- & $0$ & $> 1.44\log_2(1/\varepsilon)$ (same $\varepsilon$) \\
+Counting BF (4-bit)~\cite{fan2000summary} & $O(k)$ & $O(k)$ / $O(k)$ & $0$ & $\approx 5.76\log_2(1/\varepsilon)$ \\
+$d$-left CBF~\cite{bonomi2006improved} & $O(d)$ & $O(d)$ / $O(d)$ & $0$ & $\approx 2.9\log_2(1/\varepsilon)$ ($\sim 0.5\times$ CBF) \\
+DBF ($c$ sub-filters)~\cite{guo2010dynamic} & $O(k)$\textsuperscript{b} & $O(ck)$ w.c.\ / $O(ck)$ w/ CBF & $\infty$ & $\approx 1.44\log_2(1/\varepsilon_0)$ ($\sim 4\times$ w/ CBF) \\
+SBF ($c = \Theta(\lg N)$)~\cite{almeida2007scalable} & $O(\lg N)$ & $O(\lg^2 N)$ w.c.\ / --- & $\infty$ & $\approx 1.44\log_2(1/\varepsilon_0) + \Theta(\lg N)$ \\
+EBF~\cite{wu2022elastic} & $O(k)$ amort.\ ($O(m)$ resize) & $O(k)$ / $O(k)$ & $F$ & $m/n$ (fast) $+ \ge k F_{\mathrm{slot}}$ (aux.) \\
+\midrule
+Cuckoo (CF, $b=4$)~\cite{fan2014cuckoo} & $O(1)$ exp.\textsuperscript{c} & $O(1)$ (2 bk.) & $0$ & $f/\alpha$ (or $(f-1)/\alpha$ semi-sort; $\alpha \approx 0.95$) \\
+Morton~\cite{breslow2018morton} & $O(1)$ exp. & $O(1)$ (often 1 blk.) & $0$ & $(f + \mathrm{meta})/\alpha$ (compressed) \\
+Vacuum~\cite{wang2019vacuum} & $O(1)$ exp. & $O(1)$ (2 local bk.) & $0$ & $f/\alpha$ (semi-sorted; $\alpha \approx 0.95$) \\
+DCF ($c$ sub-CFs)~\cite{chen2017dynamic} & $O(1)$ exp.\textsuperscript{b} & $O(c)$ w.c.\ (neg./del.) & $\infty$ & $f/\alpha$ (fixed $f$; FPR grows w/ $c$) \\
+LDCF ($c$ leaves)~\cite{zhang2021logarithmic} & $O(1)$ exp.\ (active) & $O(\lg c)$ path (1 leaf) & $\le f$ prefix & $(f - \mathrm{depth})/\alpha$ (prefix omitted) \\
+Bamboo Filter~\cite{wang2022bamboo} & $O(1)$ amort. & $O(1)$ exp.\textsuperscript{d} & Hash/FP-lim.\textsuperscript{e} & $f/\alpha + \text{overflow ptrs}$ \\
+\midrule
+QF~\cite{bender2012dont} & $O(1)$ exp. & $O(1)$ exp. & $r$ & $(3 + r)/\alpha$ \\
+CQF/RSQF~\cite{pandey2017general} & $O(1)$ exp. & $O(1)$ exp. & $r$ & $(2.125 + r)/\alpha$ ($\alpha \approx 0.95$) \\
+VQF~\cite{pandey2021vector} & $O(1)$ (1 line) & $O(1)$ (2 lines) & $0$ & $(2.914 + r)/\alpha$ ($\alpha \approx 0.93$) \\
+InfiniFilter~\cite{dayan2023infinifilter} & $O(1)$ amort. & $O(\lg N / F)$\textsuperscript{f} & $2^F$ / $\infty$\textsuperscript{f} & $\approx (2.125\text{--}3 + F)/\alpha$ (+ age)\textsuperscript{f} \\
+Aleph Filter~\cite{dayan2024aleph} & $O(1)$ amort. & $O(1)$ exp.\ (1 tbl.) / $O(1)$ amort. & $2^F$ / $\infty$\textsuperscript{g} & Base $+ \text{dup./aux.}$ (near-static pred.) \\
+\midrule
+DFF~\cite{du2026dynamic} & $O(1)$ amort. & $O(1)$ (inherits base) & $\infty$ & Base filter $+ \text{LUT} + \text{FP growth}$ \\
+XOR/Fuse/Ribbon~\cite{graf2020xor,graf2022binary,dillinger2021ribbon} & --- (build $O(n)$) & $O(1)$ / --- & $0$ & $\approx 1.01\text{--}1.23\log_2(1/\varepsilon)$ \\
+Prefix~\cite{even2022prefix} & $O(1)$ exp. & $O(1)$ / --- & $0$ & Compact (beats BF at fixed cap.) \\
+\bottomrule
+\end{tabularx}
+\par\vspace{2pt}{\scriptsize\textsuperscript{a}Includes cache-sectorized BFs~\cite{lang2019performance}. \textsuperscript{b}Active sub-filter cost; duplicate-checking inserts scale with $c$. \textsuperscript{c}Bounded by \texttt{max\_kicks} on eviction cascades. \textsuperscript{d}Worst-case traverses temporary overflow chains. \textsuperscript{e}Smooth partial-key linear-hashing splits until fixed fingerprint/hash bits are exhausted (unless widened). \textsuperscript{f}Fixed-Width values shown ($2^F$ max.\ expansions before FPR $\to 1$); Widening achieves $\infty$ expansions and $O(\lg N/(F+\lg\lg N))$ query/delete at $+O(\lg\lg N)$ bits/key. \textsuperscript{g}Fixed-Width degenerates at $\approx 2^F$ expansions; Widening and Predictive regimes support $\infty$ expansions.}
+\end{table}
+
+\paragraph{Practical Variant Selection Guidelines.}
+Beyond raw asymptotic complexity, Lang et al.~\cite{lang2019performance} show that selecting the \emph{performance-optimal} filter requires modeling the effective average lookup cost:
+\begin{equation}
+    t_{\mathrm{eff}} = t_l + \bigl(\sigma + (1 - \sigma)\varepsilon\bigr)\, t_w,
+    \label{eq:perf-opt}
+\end{equation}
+where $t_l$ is filter lookup time, $t_w$ is the downstream work saved per avoided negative lookup, and $\sigma$ is the fraction of real positive queries ($1 - \sigma$ real negatives). Consequently, choosing purely by ``high versus low throughput'' oversimplifies the trade-off; rather, selection follows four regimes:
+\begin{enumerate}
+    \item \textbf{Negligible $t_w$ or high $\sigma$:} Skip AMQ filtering entirely and query an exact structure (hash table/index) directly, as $t_l$ outweighs avoided work~\cite{lang2019performance}.
+    \item \textbf{Small-to-moderate $t_w$ (high-throughput, CPU/DRAM-bound; fixed, insert-only):} Prefer hardware-optimized \emph{register-blocked}, \emph{cache-sectorized}, or \emph{blocked} BFs~\cite{putze2009cache,lang2019performance} (or PBFs when uniform per-element FPR matters~\cite{almeida2023case}). Because $t_l$ dominates $t_{\mathrm{eff}}$, single-word/single-line BF lookups overtake Cuckoo filters even at higher FPR.
+    \item \textbf{Large $t_w$ (low-throughput, I/O- or network-bound; fixed capacity):} Prefer space- and accuracy-optimal filters---Cuckoo~\cite{fan2014cuckoo}, Morton~\cite{breslow2018morton}, Vacuum~\cite{wang2019vacuum}, or Quotient/VQF~\cite{pandey2017general,pandey2021vector} (or static XOR/Binary Fuse/Ribbon~\cite{graf2020xor,graf2022binary,dillinger2021ribbon} if immutable)---because lowering $\varepsilon$ avoids expensive downstream I/O that easily amortizes slightly higher $t_l$.
+    \item \textbf{Mandatory R1 + R2 (unbounded growth, controlled FPR, and safe deletion):} Because hardware-optimized BFs~\cite{lang2019performance} are semi-static and insert-only, they are excluded when R1 and R2 are hard requirements. Always benchmark on target hardware and workload ($n$, LLC size, $\sigma$, $t_w$) to locate empirical crossover points~\cite{lang2019performance}.
+\end{enumerate}
+
+\paragraph{Selected Promising Candidates.}
+Focusing strictly on filters satisfying R1 and R2, three architectural families merit deep evaluation in future work:
+\begin{enumerate}
+    \item \textbf{Smooth Cuckoo-based scaling:} \emph{Bamboo Filter}~\cite{wang2022bamboo} directly targets resize tail latency and online shrinking, demonstrating stronger reported dynamic performance in the literature compared to DCF and LDCF.
+    \item \textbf{Variable-length Quotient-based scaling:} \emph{InfiniFilter}~\cite{dayan2023infinifilter} and \emph{Aleph Filter}~\cite{dayan2024aleph} represent the strongest Quotient-lineage solutions for unbounded growth with stabilized FPR and safe deletions, with Aleph Filter improving upon InfiniFilter in most cases via its in-table void-duplication strategy and single-table $\mathcal{O}(1)$ queries.
+    \item \textbf{Decoupled unified resizing:} \emph{Dynamic Flat Filter}~\cite{du2026dynamic} merits evaluation as a segment-based alternative that avoids modifying the core base-filter layout.
+\end{enumerate}
+Static filters and cache-optimized semi-static variants (Morton, Vacuum, VQF, and CQF) remain valuable reference points for establishing throughput and space ceilings, but do not satisfy R1 on their own.
