@@ -66,3 +66,7 @@ add_executable(bench_amq
 )
 target_link_libraries(bench_amq PRIVATE amq_core benchmark::benchmark
                       benchmark::benchmark_main)
+
+# 3. Accuracy, memory, and growth/overflow stats collector (CSV output)
+add_executable(bench_stats bench/bench_stats.cpp)
+target_link_libraries(bench_stats PRIVATE amq_core)

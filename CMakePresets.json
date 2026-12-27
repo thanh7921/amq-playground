@@ -37,6 +37,15 @@
         "ENABLE_NATIVE_ARCH": "ON",
         "ENABLE_LIBPFM": "OFF"
       }
+    },
+    {
+      "name": "release-pmu",
+      "displayName": "Release (Native Arch + libpfm)",
+      "description": "Release build with -march=native and libpfm hardware counters",
+      "inherits": "release",
+      "cacheVariables": {
+        "ENABLE_LIBPFM": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -49,6 +58,11 @@
       "name": "release",
       "displayName": "Build Release",
       "configurePreset": "release"
+    },
+    {
+      "name": "release-pmu",
+      "displayName": "Build Release (PMU)",
+      "configurePreset": "release-pmu"
     }
   ],
   "testPresets": [

@@ -11,7 +11,6 @@ namespace
 {
 
 constexpr size_t DYNAMIC_SLICE_CAPACITY = 4096;
-constexpr size_t DYNAMIC_MAX_ITEMS = 1 << 18;  // 262,144 items -> up to 64 slices
 
 class DynamicFixture : public benchmark::Fixture
 {
@@ -42,32 +41,17 @@ public:
 
     void run_lookup(benchmark::State &state, const std::vector<uint64_t> &queries) const
     {
-        const amq::DynamicBloomFilter *f = filter_.get();
-        const uint64_t *keys = queries.data();
-        const size_t mask = index_mask_;
-
-        size_t i = 0;
-        for (auto _ : state)
-        {
-            bool found = f->contains(keys[i & mask]);
-            benchmark::DoNotOptimize(found);
-            ++i;
-        }
-        state.SetItemsProcessed(state.iterations());
+        amq::bench::run_lookup_loop(state, filter_.get(), queries, index_mask_, num_items_);
     }
 };
 
 BENCHMARK_DEFINE_F(DynamicFixture, Dynamic_LookupHit)
-(benchmark::State &state) { run_lookup(state, dataset_->present); }
-BENCHMARK_REGISTER_F(DynamicFixture, Dynamic_LookupHit)
-    ->RangeMultiplier(8)
-    ->Range(4096, DYNAMIC_MAX_ITEMS);
+(benchmark::State &state) { run_lookup(state, dataset_->present_shuffled); }
+BENCHMARK_REGISTER_F(DynamicFixture, Dynamic_LookupHit)->Apply(amq::bench::ApplyDynamicRange);
 
 BENCHMARK_DEFINE_F(DynamicFixture, Dynamic_LookupMiss)
 (benchmark::State &state) { run_lookup(state, dataset_->absent); }
-BENCHMARK_REGISTER_F(DynamicFixture, Dynamic_LookupMiss)
-    ->RangeMultiplier(8)
-    ->Range(4096, DYNAMIC_MAX_ITEMS);
+BENCHMARK_REGISTER_F(DynamicFixture, Dynamic_LookupMiss)->Apply(amq::bench::ApplyDynamicRange);
 
 void BM_DynamicInsert(benchmark::State &state)
 {
@@ -91,8 +75,9 @@ void BM_DynamicInsert(benchmark::State &state)
 
     state.SetItemsProcessed(static_cast<int64_t>(state.iterations())
                             * static_cast<int64_t>(num_items));
+    amq::bench::record_filter_counters(state, local_filter, num_items);
 }
 
-BENCHMARK(BM_DynamicInsert)->RangeMultiplier(8)->Range(4096, DYNAMIC_MAX_ITEMS);
+BENCHMARK(BM_DynamicInsert)->Apply(amq::bench::ApplyDynamicRange);
 
 }  // namespace

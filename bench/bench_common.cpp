@@ -1,5 +1,6 @@
 #include "bench_common.hpp"
 
+#include <algorithm>
 #include <random>
 #include <unordered_map>
 
@@ -22,6 +23,11 @@ const TestDataset &get_test_dataset(size_t num_items)
             it->second.present.push_back(rng_present());
             it->second.absent.push_back(rng_absent());
         }
+
+        it->second.present_shuffled = it->second.present;
+        std::mt19937_64 rng_shuffle(12345);
+        std::shuffle(it->second.present_shuffled.begin(), it->second.present_shuffled.end(),
+                     rng_shuffle);
     }
     return it->second;
 }
