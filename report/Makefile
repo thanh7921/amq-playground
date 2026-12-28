@@ -1,11 +1,20 @@
-TEXFILE = report.tex
+REPORT  = report.tex
+SLIDE   = slide.tex
 AUXDIR  = artifact
+LATEXMK = latexmk -pdflua -shell-escape -auxdir=$(AUXDIR)
 
-.PHONY: all clean
+.PHONY: all report slide clean
 
-all:
-	latexmk -pdflua -shell-escape -auxdir=$(AUXDIR) $(TEXFILE)
+all: report
+
+report:
+	$(LATEXMK) $(REPORT)
+
+slide:
+	$(LATEXMK) $(SLIDE)
 
 clean:
-	latexmk -pdflua -shell-escape -auxdir=$(AUXDIR) -c $(TEXFILE)
+ifneq ($(wildcard $(REPORT) $(SLIDE)),)
+	$(LATEXMK) -c $(wildcard $(REPORT) $(SLIDE))
+endif
 	rm -rf $(AUXDIR)

@@ -1,0 +1,843 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+
+% -----------------------------------------------------------------------------
+% Font / Encoding Guard (works with both pdfLaTeX and XeLaTeX/LuaLaTeX)
+% -----------------------------------------------------------------------------
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\fi
+
+% -----------------------------------------------------------------------------
+% Core Packages
+% -----------------------------------------------------------------------------
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage[inkscapelatex=false]{svg}
+\usepackage{xcolor}
+\usepackage{appendixnumberbeamer}
+\usepackage{hyperref}
+
+% -----------------------------------------------------------------------------
+% Metropolis Theme & Palette
+% -----------------------------------------------------------------------------
+\usetheme[
+  progressbar=frametitle,
+  numbering=fraction,
+  block=fill,
+  sectionpage=progressbar
+]{metropolis}
+
+\definecolor{mSlate}{HTML}{23373B}
+\definecolor{mOrange}{HTML}{EB811B}
+\definecolor{mTeal}{HTML}{1B6B7A}
+\definecolor{okGreen}{HTML}{2E7D32}
+\definecolor{warnAmber}{HTML}{B26A00}
+\definecolor{failRed}{HTML}{B71C1C}
+\definecolor{mutedGray}{HTML}{5C6B73}
+\definecolor{softBg}{HTML}{F2F4F5}
+
+\setbeamercolor{palette primary}{bg=mSlate,fg=white}
+\setbeamercolor{alerted text}{fg=mOrange}
+\setbeamercolor{progress bar}{fg=mOrange,bg=mSlate!20}
+\setbeamercolor{block title}{bg=mSlate!12,fg=mSlate}
+\setbeamercolor{block body}{bg=softBg,fg=mSlate}
+\setbeamercolor{block title alerted}{bg=mOrange!18,fg=mSlate}
+\setbeamercolor{block body alerted}{bg=mOrange!7,fg=mSlate}
+
+\hypersetup{colorlinks=true,urlcolor=mTeal,linkcolor=mSlate}
+
+% -----------------------------------------------------------------------------
+% Compact Slide Helpers & Badges
+% -----------------------------------------------------------------------------
+\newcommand{\Rone}{\colorbox{mTeal}{\textcolor{white}{\textbf{\scriptsize R1}}}}
+\newcommand{\Rtwo}{\colorbox{mOrange}{\textcolor{white}{\textbf{\scriptsize R2}}}}
+\newcommand{\Rthree}{\colorbox{mSlate}{\textcolor{white}{\textbf{\scriptsize R3}}}}
+\newcommand{\yes}{\textcolor{okGreen}{\textbf{$\checkmark$}}}
+\newcommand{\warn}{\textcolor{warnAmber}{\textbf{$\sim$}}}
+\newcommand{\no}{\textcolor{failRed}{\textbf{$\times$}}}
+\newcommand{\cand}{\textcolor{mOrange}{\textbf{$\star$}}}
+\newcommand{\src}[1]{{\tiny\color{mutedGray}[#1]}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\setlength{\tabcolsep}{4pt}
+
+% -----------------------------------------------------------------------------
+% Title Metadata  (replace bracketed placeholders)
+% -----------------------------------------------------------------------------
+\title{Dynamic Approximate Membership Query Filters}
+\subtitle{Literature Survey, Taxonomy, and Tier~1 Bloom-Lineage Benchmarks}
+\author{Nguyễn Trần Phước Thành}
+\institute{%
+  HCMUT CSE \quad$\cdot$\quad Advisor: Thoại Nam\\[4pt]
+  {\footnotesize\texttt{\url{https://github.com/thanh7921/amq-playground}}}%
+}
+\date{IDK}
+
+% =============================================================================
+\begin{document}
+
+% -----------------------------------------------------------------------------
+% SLIDE 1: Title
+% -----------------------------------------------------------------------------
+\begin{frame}[plain,noframenumbering]
+  \titlepage
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 2: Roadmap
+% -----------------------------------------------------------------------------
+\begin{frame}{Agenda}
+  \vspace{6pt}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.31\textwidth}
+      \begin{block}{1. Problem \& Survey}
+        \small
+        \begin{itemize}
+          \item AMQ basics \& bounds
+          \item Advisor requirements (\Rone, \Rtwo)
+          \item Bloom, Cuckoo, Quotient \& unified frameworks
+          \item Shortlist for Phase~2
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.31\textwidth}
+      \begin{block}{2. Tier~1 Benchmarks}
+        \small
+        \begin{itemize}
+          \item 5 C++20 Bloom baselines
+          \item Skylake-U + \texttt{libpfm4} PMU
+          \item Throughput \& cache cliffs
+          \item FPR, growth \& overflow
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.31\textwidth}
+      \begin{block}{3. Takeaways \& Next}
+        \small
+        \begin{itemize}
+          \item Why Bloom falls short
+          \item 3 retained Tier~1 baselines
+          \item Phase~2 dynamic contenders
+          \item Metrics, churn \& E2E gaps
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+
+  \vspace{14pt}
+  \centering
+  \begin{alertblock}{Central Requirements}
+    \centering\small
+    No Bloom-lineage filter simultaneously satisfies \textbf{elastic FPR-bounded scaling (\Rone)} and \textbf{safe online deletions (\Rtwo)} efficiently---motivating dynamic fingerprint-table architectures.
+  \end{alertblock}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 3: AMQ in 60 Seconds
+% -----------------------------------------------------------------------------
+\begin{frame}{AMQ Filters Trade Tiny One-Sided Error for Massive Space Savings}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.52\textwidth}
+      \textbf{Core Contract} for set $S \subseteq \mathcal{U}$, $|S| = n$:
+      \begin{itemize}
+        \item $x \in S \implies$ \texttt{true} (\textbf{zero false negatives})
+        \item $x \notin S \implies$ \texttt{true} w.p.\ $\le \varepsilon$ (\textbf{bounded FPR})
+      \end{itemize}
+      \vspace{6pt}
+      \textbf{Why Systems Use Them}\\
+      Space scales with $\log_2(1/\varepsilon)$, \emph{not} key size:
+      \begin{itemize}
+        \item LSM-tree SSTable guards, web caches
+        \item Packet routing, overlays, deduplication
+      \end{itemize}
+    \end{column}
+
+    \begin{column}{0.44\textwidth}
+      \begin{block}{Static Space Reference}
+        \small
+        \begin{itemize}
+          \item \textbf{Info-theoretic lower bound:}
+                \[
+                  \log_2(1/\varepsilon)\text{ bits/elem}
+                \]
+                \src{Carter et al., 1978}
+          \item \textbf{Standard Bloom Filter:}
+                \[
+                  \frac{m}{n} = -\frac{\ln\varepsilon}{(\ln 2)^2} \approx 1.44\log_2(1/\varepsilon)
+                \]
+                ($\approx 9.59$~bpe at $\varepsilon = 1\%$) \src{Bloom, 1970}
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+
+  \vspace{10pt}
+  {\small \textbf{Real-world catch:} Static sizing breaks when cardinality $n$ is unknown and keys are continuously inserted and deleted.}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 4: Problem Statement & Requirements
+% -----------------------------------------------------------------------------
+\begin{frame}{Problem Statement \& Requirements}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.63\textwidth}
+      \begin{block}{\Rone\enspace Elastic Scalability with Controlled FPR}
+        \small
+        Handle unknown, multi-order-of-magnitude growth \emph{online} (no prior $n$ or external rebuilds) while keeping aggregate FPR within a target bound.
+      \end{block}
+      \vspace{4pt}
+      \begin{block}{\Rtwo\enspace Dynamic Insertions \& Safe Deletions}
+        \small
+        Support online insertions and deletions of previously inserted keys with zero false negatives; reclaiming space under churn is desirable.
+      \end{block}
+      \vspace{4pt}
+      \begin{block}{\Rthree\enspace Operational \& Space Efficiency}
+        \small
+        Bits/element vs.\ target $\varepsilon$, average/worst-case latency, cache locality, and resize tail latency.
+      \end{block}
+    \end{column}
+
+    \begin{column}{0.33\textwidth}
+      \begin{alertblock}{Project Scope}
+        \small
+        \textbf{In scope:}
+        \begin{itemize}
+          \item Bloom, Cuckoo \& Quotient lineages
+          \item Tier~1 C++20 Bloom baselines
+          \item Phase~2 candidate selection
+        \end{itemize}
+        \vspace{4pt}
+        \textbf{Out of scope:}
+        \begin{itemize}
+          \item Learned / range filters
+          \item GPU / FPGA designs
+        \end{itemize}
+      \end{alertblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+\section{Part I: Literature Review \& Taxonomy}
+% =============================================================================
+
+% -----------------------------------------------------------------------------
+% SLIDE 5: Taxonomy by Mutability
+% -----------------------------------------------------------------------------
+\begin{frame}{AMQ Taxonomy: Grouping Designs by Mutability}
+  \centering
+  \includesvg[width=\textwidth,height=0.66\textheight,keepaspectratio]{graphics/amq-lineage}
+
+  \vspace{4pt}
+  {\footnotesize\src{Taxonomy adapted from Pandey et al., 2024} \quad
+   Only the \alert{unbounded dynamic} tier targets both \Rone{} and \Rtwo{} without external rebuilds.}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 6: Bloom Lineage I
+% -----------------------------------------------------------------------------
+\begin{frame}{Bloom Lineage I: Bit-Array Variants Hit Structural Trade-Offs}
+  \centering
+  \includesvg[width=0.96\textwidth,height=0.45\textheight,keepaspectratio]{graphics/bloom-filter-diagram}
+
+  \vspace{6pt}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.24\textwidth}
+      \small\textbf{Standard BF} \src{1970}\\
+      {\footnotesize Fixed $n$, random LLC misses ($\le k$ probes).}
+    \end{column}
+    \begin{column}{0.24\textwidth}
+      \small\textbf{Partitioned BF} \src{2023}\\
+      {\footnotesize Fixes ``weak spots'' \& naive double-hashing collisions.}
+    \end{column}
+    \begin{column}{0.24\textwidth}
+      \small\textbf{Blocked BF} \src{2009/19}\\
+      {\footnotesize 1 cache-line (or word) probe; higher FPR variance.}
+    \end{column}
+    \begin{column}{0.24\textwidth}
+      \small\textbf{Counting BF} \src{2000/06}\\
+      {\footnotesize \yes~\Rtwo, \textbf{4$\times$ space} ($d$-left: $\approx 2\times$); still fixed cap.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 7: Bloom Lineage II
+% -----------------------------------------------------------------------------
+\begin{frame}{Bloom Lineage II: Chaining \& Elasticity Still Fall Short}
+  \centering
+  \includesvg[width=0.96\textwidth,height=0.40\textheight,keepaspectratio]{graphics/dynamic-scalable-bf-diagram}
+
+  \vspace{5pt}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.32\textwidth}
+      \footnotesize\textbf{Dynamic BF (DBF)} \src{2010}\\
+      Homogeneous chain ($c$ slices).\\
+      $\varepsilon_{\mathrm{agg}} = 1 - (1-\varepsilon_0)^c \approx c\varepsilon_0$.\\
+      \no~FPR drift; $\mathcal{O}(ck)$ w.c.\ query.
+    \end{column}
+    \begin{column}{0.34\textwidth}
+      \footnotesize\textbf{Scalable BF (SBF)} \src{2007}\\
+      Geometric tightening ($\varepsilon_i = \varepsilon_0 r^i$).\\
+      $\varepsilon_{\mathrm{agg}} \le \varepsilon_{\mathrm{target}}$ (\yes~\Rone), \textbf{no delete}.\\
+      $\mathcal{O}(\lg N)$ ins, $\mathcal{O}(\lg^2 N)$ miss, $+\Theta(\lg N)$ bpe.
+    \end{column}
+    \begin{column}{0.31\textwidth}
+      \footnotesize\textbf{Elastic BF (EBF)} \src{2022}\\
+      Fast BF + aux.\ fingerprint buckets.\\
+      Delete + bounded doubling ($\le \Omega^k$).\\
+      High aux.\ space, $\mathcal{O}(m)$ scan, max $F$ steps.
+    \end{column}
+  \end{columns}
+
+  \vspace{4pt}
+  \centering
+  {\footnotesize\alert{\textbf{Takeaway:}} No Bloom-lineage design combines low space, $\mathcal{O}(1)$ ops, safe deletes (\Rtwo), and unbounded FPR control (\Rone).}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 8: Cuckoo Lineage I
+% -----------------------------------------------------------------------------
+\begin{frame}{Cuckoo Lineage I: Partial-Key Hashing Enables Compact Deletes}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.58\textwidth}
+      \centering
+      \includesvg[width=\textwidth,height=0.60\textheight,keepaspectratio]{graphics/cuckoo-filter-diagram}
+    \end{column}
+    \begin{column}{0.39\textwidth}
+      \small
+      \textbf{Cuckoo Filter (CF)} \src{Fan et al., 2014}
+      \[
+        i_1 = h(x) \bmod m,\quad i_2 = (i_1 \oplus h(f_x)) \bmod m
+      \]
+      \begin{itemize}
+        \item $b=4$ slots/bucket, $\alpha \approx 0.95$; \yes~\Rtwo
+        \item $\varepsilon \approx 2b / 2^f$; beats BF space at $\varepsilon < 3\%$
+        \item Semi-sorted: $(f - 1)/\alpha$ bits/elem
+      \end{itemize}
+      \vspace{4pt}
+      \textbf{Semi-Static Speedups:}
+      \begin{itemize}
+        \item \textbf{Morton} \src{2018}: OTA skips 2nd bucket often\textsuperscript{*}
+        \item \textbf{Vacuum} \src{2019}: local alt.\ range, non-$2^k$ size
+      \end{itemize}
+      {\tiny\color{mutedGray}\textsuperscript{*}2020 journal ext.\ adds resizing with FPR growth.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 9: Cuckoo Lineage II
+% -----------------------------------------------------------------------------
+\begin{frame}{Cuckoo Lineage II: From Linear Chains to Bamboo Filter}
+  \centering
+  \includesvg[width=0.96\textwidth,height=0.41\textheight,keepaspectratio]{graphics/dcf-ldcf-diagram}
+
+  \vspace{6pt}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.30\textwidth}
+      \footnotesize\textbf{Dynamic CF (DCF)} \src{2017}\\
+      Linear list of homogeneous CFs.\\
+      \yes~\Rtwo, unbounded chain.\\
+      \no~$\mathcal{O}(c)$ w.c.\ scans \& FPR drift.
+    \end{column}
+    \begin{column}{0.31\textwidth}
+      \footnotesize\textbf{Log.\ Dynamic CF (LDCF)} \src{2021}\\
+      Binary tree split by FP prefix bits.\\
+      $\mathcal{O}(\lg c)$ path; prefix omitted.\\
+      \warn~Finite prefix budget, skew risk.
+    \end{column}
+    \begin{column}{0.35\textwidth}
+      \begin{alertblock}{\cand\enspace Bamboo Filter \src{2022}}
+        \footnotesize
+        Partial-key \emph{linear hashing} on mini-filters.\\
+        Smooth growth \textbf{and shrinking}; $\mathcal{O}(1)$ amort.\ ops; \textbf{2.12$\times$} lookup speed vs.\ LDCF.\\
+        \emph{Trade-off:} overflow chains, FP width limit.
+      \end{alertblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 10: Quotient Lineage
+% -----------------------------------------------------------------------------
+\begin{frame}{Quotient Lineage: Variable-Length Fingerprints Scale Further}
+  \centering
+  \includesvg[width=0.96\textwidth,height=0.42\textheight,keepaspectratio]{graphics/quotient-infinifilter-diagram}
+
+  \vspace{4pt}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.30\textwidth}
+      \footnotesize\textbf{QF / CQF / VQF} \src{2012/17/21}\\
+      Meta bits: $3$ / $2.125$ / $2.914$ per slot.\\
+      Bit-stealing: $\le r$ doublings, doubles $\varepsilon$ each step (VQF fixed, $\alpha \approx 0.93$).
+    \end{column}
+    \begin{column}{0.33\textwidth}
+      \begin{block}{\cand\enspace InfiniFilter \src{2023}}
+        \footnotesize
+        Slot address in LSBs + unary age counter.\\
+        New keys keep full FP; void entries move to secondary chain ($\mathcal{O}(\lg N/F)$).\\
+        Widening: $\infty$ exp., $+\mathcal{O}(\lg\lg N)$ bpe.
+      \end{block}
+    \end{column}
+    \begin{column}{0.34\textwidth}
+      \begin{alertblock}{\cand\enspace Aleph Filter \src{2024}}
+        \footnotesize
+        Duplicates void entries \emph{inside main table} $\rightarrow$ \textbf{$\mathcal{O}(1)$ 1-table queries}.\\
+        Tombstone-deferred deletes via aux.\ table; \emph{Predictive} near-static space.
+      \end{alertblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 11: Unified Framework & Theory
+% -----------------------------------------------------------------------------
+\begin{frame}{Unified Resizing \& Theoretical Space Lower Bounds}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{alertblock}{\cand\enspace Dynamic Flat Filter (DFF) \src{2026}}
+        \small
+        \begin{itemize}
+          \item Decouples resizing from base filter logic
+          \item Flat segments indexed by lightweight LUT
+          \item Reuses unmodified CF or QF ($<60$ LoC)
+          \item $\mathcal{O}(1)$ insert, query \& delete; incremental segment growth + FP widening
+          \item \emph{Trade-off:} LUT overhead; very recent design
+        \end{itemize}
+      \end{alertblock}
+    \end{column}
+
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Why \Rone{} + \Rtwo{} Cost Extra Bits}
+        \small
+        \textbf{Static immutable ceiling} (no updates):
+        \begin{itemize}
+          \item XOR $\approx 1.23$, Binary Fuse $\approx 1.08\text{--}1.13$, Ribbon $<1.01\log_2(1/\varepsilon)$ \src{2020--22}
+        \end{itemize}
+        \textbf{Dynamic lower bounds:}
+        \begin{itemize}
+          \item Dynamic insert-only: $\ge C(\varepsilon)\,n\log_2(1/\varepsilon)$ with $C(\varepsilon) > 1$ \src{Lovett \& Porat, 2013}
+          \item Unknown $n$: $+\Omega(\log\log n)$ bits/elem \src{Pagh et al., 2013}
+          \item Dynamic insert/delete strictly separated from static \src{Kuszmaul \& Walzer, 2024}
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 12: Synthesis Matrix
+% -----------------------------------------------------------------------------
+\begin{frame}{Synthesis: Four Dynamic Candidates Satisfy Both \Rone{} and \Rtwo}
+  \footnotesize
+  \renewcommand{\arraystretch}{1.22}
+  \begin{tabularx}{\textwidth}{@{}l c c l L@{}}
+    \toprule
+    \textbf{Filter} & \textbf{\Rtwo\,(Del.)} & \textbf{\Rone\,(Scale+FPR)} & \textbf{Query Cost} & \textbf{Key Trade-Off} \\
+    \midrule
+    Blocked BF (Tier~1) & \no & \no & $\mathcal{O}(k)$ (1 line) & Fastest fixed baseline; FPR spikes past $n$ \\
+    Counting BF (Tier~1) & \yes & \no & $\mathcal{O}(k)$ & $4\times$ space; fixed capacity \\
+    Scalable BF (Tier~1) & \no & \yes\,(chain) & $\mathcal{O}(\lg^2 N)$ w.c. & Bounded FPR; rising $k_i$ \& $2\times$ slack \\
+    \midrule
+    Dynamic CF (DCF) & \yes & \warn\,(drift) & $\mathcal{O}(c)$ w.c. & Aggregate FPR grows $\approx c\varepsilon_0$ \\
+    \cand\ \textbf{Bamboo Filter} & \yes & \warn\,(FP-lim.) & $\mathcal{O}(1)$ exp. & Smooth resize + shrink; overflow chains \\
+    \cand\ \textbf{InfiniFilter} & \yes & \yes\,(widen) & $\mathcal{O}(\lg N/F)$ & Secondary chain hurts w.c.\ queries \\
+    \cand\ \textbf{Aleph Filter} & \yes & \yes\,(widen/pred.) & $\mathcal{O}(1)$ (1 tbl.) & Aux.\ table + tombstones; complex \\
+    \cand\ \textbf{Dynamic Flat (DFF)} & \yes & \yes\,(FP grow) & $\mathcal{O}(1)$ & Segment LUT; very recent (2026) \\
+    \bottomrule
+  \end{tabularx}
+
+  \vspace{8pt}
+  \begin{block}{Selected Phase~2 Contenders}
+    \centering\small
+    \textbf{Bamboo} (smooth Cuckoo) \quad$\cdot$\quad
+    \textbf{InfiniFilter} \& \textbf{Aleph} (variable-FP Quotient) \quad$\cdot$\quad
+    \textbf{DFF} (decoupled segments)
+  \end{block}
+\end{frame}
+
+% =============================================================================
+\section{Part II: Tier~1 Implementation \& Bloom Benchmarks}
+% =============================================================================
+
+% -----------------------------------------------------------------------------
+% SLIDE 13: Setup & Methodology
+% -----------------------------------------------------------------------------
+\begin{frame}{Tier~1 Experimental Setup \& Stabilization Protocol}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Platform \& Toolchain}
+        \footnotesize
+        \begin{itemize}
+          \item Dell Latitude E5470, \textbf{Core i5-6300U} (Skylake-U, 2C/4T, 2.40~GHz base)
+          \item L1d $2\times 32$~KiB, L2 $2\times 256$~KiB, \textbf{L3 3~MiB shared} (64~B line)
+          \item \textbf{AVX2 / BMI1/2 / POPCNT} (no AVX-512)
+          \item 16~GiB DDR4-2133, Linux 7.3.9
+          \item \texttt{g++ 16.2.0} (C++20, \texttt{-O3 -march=native})
+          \item Google Benchmark v1.10.0 + \texttt{libpfm4}
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{block}{Stabilization \& Workloads}
+        \footnotesize
+        \begin{itemize}
+          \item AC power, \texttt{taskset -c 0}, \texttt{performance} governor, \texttt{no\_turbo=1}, ASLR off
+          \item 5 reps ($\ge 0.2$~s/iter), median + min--max
+          \item ASan/UBSan verified; \textbf{pre-shuffled hits}
+          \item 5 PMU events (2 fixed + 3 GP, \textbf{0 mux})
+          \item 64-bit random keys, \texttt{SplitMix64}, double hashing ($h_2$ odd), \texttt{fast\_range64}
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+
+  \vspace{6pt}
+  {\footnotesize
+  \textbf{5 Bloom Baselines ($\varepsilon = 1\%$):}\enspace
+  Std BF, Blocked BF (512-bit, Poisson-sized, mod~512), CBF (4-bit sticky saturating), DBF ($n_0=4{,}096$, capped at $2^{18}$ = 64 slices), SBF (std slices, $n_0=4{,}096, s=2, r=0.85$, sampled at full boundaries $n_0(2^c-1)$, $c=1\text{--}12$).}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 14: Throughput
+% -----------------------------------------------------------------------------
+\begin{frame}{Blocked BF Leads in DRAM; CBF Hits the LLC Cliff 4$\times$ Earlier}
+  \centering
+  \includegraphics[width=\textwidth,height=0.58\textheight,keepaspectratio]{graphics/tier1_throughput.pdf}
+
+  \vspace{4pt}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.32\textwidth}
+      \footnotesize\textbf{Blocked BF @ $2^{24}$:}\\
+      \textbf{22.6 / 21.7 / 24.0~M ops/s} (ins/hit/miss)\\
+      $1.36\text{--}1.61\times$ faster than Std BF.
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \footnotesize\textbf{CBF Cliff ($2^{19}\text{--}2^{20}$):}\\
+      Spills L3 $4\times$ earlier (38.34 bpe).\\
+      Hit halves ($40.8 \to 16.5$); del.\ \textbf{7.14} @ $2^{24}$.
+    \end{column}
+    \begin{column}{0.33\textwidth}
+      \footnotesize\textbf{Chaining Collapse:}\\
+      DBF @ 64 slices: \textbf{1.96 hit / 1.11 miss}.\\
+      SBF @ $c=12$: \textbf{5.64 hit / 2.58 miss} ($9.3\times$ slower than Blocked BF).
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 15: PMU Insert
+% -----------------------------------------------------------------------------
+\begin{frame}{PMU (Insert): CBF Pays a Constant Branch-Misprediction Tax}
+  \centering
+  \includegraphics[width=\textwidth,height=0.59\textheight,keepaspectratio]{graphics/tier1_pmu_insert.pdf}
+
+  \vspace{5pt}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \footnotesize\textbf{Locality Win (Blocked BF @ $2^{24}$):}\\
+      Only \textbf{0.87--0.88 LLC misses/op} (vs.\ Std BF \textbf{6.07--6.08} on insert/hit, 2.91 on miss).
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \footnotesize\alert{\textbf{CBF Branch Tax:}} flat \textbf{2.61--2.75 branch misses/op} across \emph{all} sizes (high/low-nibble branch) $\rightarrow$ \textbf{18.8--20.7~M ops/s} even inside L3 ($\sim 3\times$ slower than Blocked BF).
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 16: PMU Lookups
+% -----------------------------------------------------------------------------
+\begin{frame}{PMU (Lookups): Chaining Kills L1d \& Branches Even Inside L3}
+  \centering
+  \includegraphics[width=\textwidth,height=0.57\textheight,keepaspectratio]{graphics/tier1_pmu_lookupmiss.pdf}
+
+  \vspace{4pt}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \footnotesize\textbf{DBF @ $2^{18}$ (307~KiB, fits in L3!):}\\
+      \textbf{0.00 LLC misses/op}, yet collapses from \textbf{95.5 / 151.0 L1d} and \textbf{27.4 / 49.0 branch misses/op} (hit/miss).
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \footnotesize\textbf{SBF @ $c=12$ (Hit vs.\ Miss Inversion):}\\
+      \textbf{19.99 LLC misses/op on hits} vs.\ \textbf{15.99 on misses}---home slice runs all $k \approx 12$ probes instead of early-exiting.\\
+      {\color{mutedGray}(Positive-lookup PMU plot in Backup~B2.)}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 17: Target FPR Sweep
+% -----------------------------------------------------------------------------
+\begin{frame}{Target-FPR Sweep: Caught a Double-Hashing Floor in Blocked BF}
+  \centering
+  \includegraphics[width=\textwidth,height=0.58\textheight,keepaspectratio]{graphics/tier1_fpr_vs_target.pdf}
+
+  \vspace{4pt}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.49\textwidth}
+      \footnotesize\alert{\textbf{Empirical Catch (Blocked BF):}}
+      Stalls at \textbf{$9.955 \times 10^{-4}$} at target $10^{-4}$ ($\mathbf{\sim 10\times}$ \textbf{above target}) despite Poisson sizing (21.92~bpe, $k=12$). Cause: intra-block linear double hashing mod~512 \src{Almeida, 2023}.
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \footnotesize\textbf{Other Baselines ($n=10^5$, $2\times 10^6$ queries):}\\
+      Std BF / CBF track diagonal ($\approx 1.04\times 10^{-4}$; CBF 76.7 vs.\ 19.2~bpe).\\
+      SBF stays conservative ($5.45\times 10^{-5}$ vs.\ $5.56\times 10^{-5}$ bound, 30.7~bpe).
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 18: Growth Sweep
+% -----------------------------------------------------------------------------
+\begin{frame}{Growth Sweep: DBF Drifts Unbounded; SBF Pays 2$\times$ Sawtooth Slack}
+  \centering
+  \includegraphics[width=\textwidth,height=0.59\textheight,keepaspectratio]{graphics/tier1_growth_fpr_mem.pdf}
+
+  \vspace{5pt}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.47\textwidth}
+      \footnotesize\textbf{DBF ($n_0 = 4{,}096$, constant 9.59~bpe):}\\
+      Matches $1 - (1-\varepsilon_0)^c$ closely $\rightarrow$ \textbf{47.44\% empirical FPR} (predicted 47.44\%) at 64 slices ($n = 2^{18}$).
+    \end{column}
+    \begin{column}{0.50\textwidth}
+      \footnotesize\textbf{SBF (full-slice boundaries):}\\
+      FPR stays \textbf{$<1\%$} (0.759\% at $c=9$), packed space \textbf{15.91--16.92~bpe} ($c=9\text{--}12$). Overflowing $C(12)$ briefly jumps memory to \textbf{$\sim 2\times$}---with \textbf{no deletes}.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 19: Overflow & Threats to Validity
+% -----------------------------------------------------------------------------
+\begin{frame}{Fixed-Capacity Overflow \& Threats to Validity}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.54\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.54\textheight,keepaspectratio]{graphics/tier1_overflow.pdf}\\
+      {\footnotesize At $4\times$ load ($n_0=10^5, \varepsilon=1\%$): Std BF hits \textbf{68.04\%} vs.\ Blocked BF \textbf{57.51\%} (9.90~bpe, $k=6$ vs.\ 9.59~bpe, $k=7$).}
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \begin{block}{Threats to Validity}
+        \footnotesize
+        \begin{itemize}
+          \item \textbf{Harness:} \texttt{PauseTiming()} + \texttt{clear()} warms fixed arrays \& allocates slices per iter in \texttt{BM\_Insert}.
+          \item \textbf{Variance:} PMU vs.\ non-PMU collected separately (small jitter at $2^{12}\text{--}2^{13}$, $2^{20}\text{--}2^{21}$).
+          \item \textbf{Metrics:} pipelined throughput (not isolated latency); omits $\sim 40$~B/slice headers \& \texttt{dTLB}.
+          \item \textbf{Known defects:} Blocked BF mod-512 hashing; CBF branchy nibble updates.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =============================================================================
+\section{Part III: Synthesis \& Next Steps}
+% =============================================================================
+
+% -----------------------------------------------------------------------------
+% SLIDE 20: Role-Based Baselines & Summary
+% -----------------------------------------------------------------------------
+\begin{frame}{Summary of Findings \& Retained Tier~1 Baselines}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.52\textwidth}
+      \textbf{4 Core Findings}
+      \small
+      \begin{enumerate}
+        \item Fixed bit arrays lead speed (21.7--24.0~M ops/s) but fail \Rone{} (57.5--68.0\% FPR at $4\times$).
+        \item Chaining \& counting impose heavy penalties (DBF 47.4\% FPR / 1.11~M miss; SBF 2.58~M miss + $2\times$ slack; CBF $4\times$ space + branch tax).
+        \item Sizing math alone fails without empirical FPR sweeps (Blocked BF $9.96\times 10^{-4}$ floor).
+        \item \Rone{} + \Rtwo{} together require \textbf{dynamic fingerprint tables}.
+      \end{enumerate}
+    \end{column}
+
+    \begin{column}{0.44\textwidth}
+      \begin{block}{3 Retained Reference Baselines}
+        \small
+        \begin{itemize}
+          \item \textbf{Oracle Speed Ceiling:}\\
+                \emph{Blocked BF} (after hashing fix)
+          \item \textbf{\Rone\ Bloom Scaler:}\\
+                \emph{Scalable BF} (sawtooth \& scan cost)
+          \item \textbf{\Rtwo\ Deletable Bloom:}\\
+                \emph{Counting BF} (after branchless fix)
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 21: Phase 2 Roadmap
+% -----------------------------------------------------------------------------
+\begin{frame}{Phase~2 Roadmap: Bridging the Remaining Gaps}
+  \vspace{4pt}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.23\textwidth}
+      \begin{block}{1. Fix Tier~1}
+        \footnotesize
+        \begin{itemize}
+          \item Fix Blocked BF intra-block hashing
+          \item Branchless CBF nibble updates
+          \item Drop per-iter \texttt{PauseTiming()}
+          \item Log \texttt{dTLB} \& slice headers
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.23\textwidth}
+      \begin{alertblock}{2. Dynamic Eval}
+        \footnotesize
+        \begin{itemize}
+          \item \textbf{Bamboo Filter}
+          \item \textbf{Dynamic Flat (DFF)}
+          \item \textbf{InfiniFilter}
+          \item \textbf{Aleph Filter}
+          \item Unified AVX2 harness
+        \end{itemize}
+      \end{alertblock}
+    \end{column}
+    \begin{column}{0.23\textwidth}
+      \begin{block}{3. Richer Tests}
+        \footnotesize
+        \begin{itemize}
+          \item P99 resize tail latency
+          \item Multi-order FPR drift
+          \item Zipfian \& variable keys
+          \item \textbf{Delete churn \& shrinking}
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.23\textwidth}
+      \begin{block}{4. End-to-End}
+        \footnotesize
+        \begin{itemize}
+          \item LSM-tree or stream dedup
+          \item Measure real I/O savings
+          \item Cache interference \& resize stalls
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+
+  \vspace{12pt}
+  \centering
+  {\small\textbf{Next immediate milestone:} resolve Tier~1 defects, then integrate \textbf{Bamboo} \& \textbf{Aleph/InfiniFilter} under a single benchmark harness.}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 22: Conclusion & Discussion
+% -----------------------------------------------------------------------------
+\begin{frame}[standout]
+  Thank You --- Questions?
+
+  \vspace{14pt}
+  {\normalsize\normalfont
+  Meeting \textbf{R1} (elastic FPR control) and \textbf{R2} (safe deletions) efficiently\\
+  requires moving beyond Bloom arrays to dynamic fingerprint tables.}
+
+  \vspace{16pt}
+  {\footnotesize\normalfont
+  Code, ASan/UBSan tests \& \texttt{libpfm4} scripts:\\[2pt]
+  \texttt{\color{mOrange}\url{https://github.com/thanh7921/amq-playground}}}
+\end{frame}
+
+% =============================================================================
+% BACKUP / APPENDIX SLIDES
+% =============================================================================
+\metroset{sectionpage=none}
+\appendix
+
+% -----------------------------------------------------------------------------
+% B1: Expansion Techniques Table
+% -----------------------------------------------------------------------------
+\begin{frame}{Backup B1: Classification of Filter Expansion Techniques}
+  \scriptsize
+  \renewcommand{\arraystretch}{1.22}
+  \begin{tabularx}{\textwidth}{@{}L c c c c c@{}}
+    \toprule
+    \textbf{Expansion Technique} & \textbf{Query / Del.} & \textbf{Insert} & \textbf{FPR} & \textbf{FP Bits / Key} & \textbf{Max Exp.} \\
+    \midrule
+    Linear Chaining (DBF, DCF) & $\mathcal{O}(N)$ & $\mathcal{O}(1)$ & $\mathcal{O}(2^{-F}\!\cdot\! N)$ & $F$ & $\infty$ \\
+    Geom.\ Chaining (fixed $\varepsilon_i$) & $\mathcal{O}(\lg N)$ & $\mathcal{O}(1)$ & $\mathcal{O}(2^{-F}\!\cdot\!\lg N)$ & $F$ & $\infty$ \\
+    Geom.\ Chaining + Growing\textsuperscript{\dag} & $\mathcal{O}(\lg N)$ & $\mathcal{O}(1)$ & $\mathcal{O}(2^{-F})$ & $F + \mathcal{O}(\lg\lg N)$ & $\infty$ \\
+    FP Sacrifice (QF, CQF) & $\mathcal{O}(1)$ & $\mathcal{O}(1)$ & $\mathcal{O}(2^{-F}\!\cdot\! N)$ & $F - \mathcal{O}(\lg N)$ & $F$ \\
+    \midrule
+    InfiniFilter (Fixed-Width) & $\mathcal{O}(\lg N / F)$ & $\mathcal{O}(1)$ & $\mathcal{O}(2^{-F}\!\cdot\!\lg N)$ & $F$ & $2^F$ \\
+    InfiniFilter (Widening) & $\mathcal{O}(\lg N/(F+\lg\lg N))$ & $\mathcal{O}(1)$ & $\mathcal{O}(2^{-F})$ & $F + \mathcal{O}(\lg\lg N)$ & $\infty$ \\
+    Aleph (Fixed-Width)\textsuperscript{*} & $\mathcal{O}(1)$ & $\mathcal{O}(1)$ & $\mathcal{O}(2^{-F}\!\cdot\!\lg N)$ & $F$ & $2^F$ \\
+    Aleph (Widening)\textsuperscript{*} & $\mathcal{O}(1)$ & $\mathcal{O}(1)$ & $\mathcal{O}(2^{-F})$ & $F + \mathcal{O}(\lg\lg N)$ & $\infty$ \\
+    Aleph (Predictive)\textsuperscript{*} & $\mathcal{O}(1)$ & $\mathcal{O}(1)$ & $\mathcal{O}(2^{-F})$ & $F + \mathcal{O}(\lg|\lg(N/N_{\mathrm{est}})|)$ & $\infty$ \\
+    \bottomrule
+  \end{tabularx}
+  \vspace{6pt}
+  {\tiny\color{mutedGray}Adapted from Dayan et al., 2023 \& 2024. $F$: initial FP bits, $N = n/n_0$. \textsuperscript{\dag}Polynomial tightening on $\mathcal{O}(1)$ FP filters; classic SBF uses partitioned Bloom slices with $\mathcal{O}(\lg N)$ ins, $\mathcal{O}(\lg^2 N)$ w.c.\ miss, $+\mathcal{O}(\lg N)$ bpe. \textsuperscript{*}1-table w.c.\ query; amort.\ $\mathcal{O}(1)$ updates.}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% B2: Positive Lookup PMU
+% -----------------------------------------------------------------------------
+\begin{frame}{Backup B2: Positive-Lookup PMU Counters (Shuffled Queries)}
+  \centering
+  \includegraphics[width=\textwidth,height=0.63\textheight,keepaspectratio]{graphics/tier1_pmu_lookuphit.pdf}
+
+  \vspace{4pt}
+  {\footnotesize DBF ($n=2^{18}$, 307~KiB) stays L3-resident (\textbf{0.00 LLC misses/op}) yet hits \textbf{95.52 L1d} \& \textbf{27.36 branch misses/op}. SBF @ $c=12$ records \textbf{19.99 LLC misses/op} on hits (vs.\ 15.99 on misses).}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% B3: Practical Selection Guide
+% -----------------------------------------------------------------------------
+\begin{frame}{Backup B3: When Would You Still Pick a Blocked BF?}
+  \centering
+  \begin{block}{Effective Lookup Cost Model \src{Lang et al., 2019}}
+    \[
+      t_{\mathrm{eff}} = t_l + \bigl(\sigma + (1 - \sigma)\varepsilon\bigr)\, t_w
+    \]
+    \centering\footnotesize
+    $t_l$: filter lookup time \quad$\cdot$\quad $t_w$: downstream work avoided \quad$\cdot$\quad $\sigma$: positive-query ratio
+  \end{block}
+
+  \vspace{6pt}
+  \small
+  \begin{enumerate}
+    \item \textbf{Negligible $t_w$ or high $\sigma$:} skip AMQ, query exact index directly.
+    \item \textbf{Small/moderate $t_w$, fixed insert-only:} register-blocked / sectorized / Blocked BF wins ($t_l$ dominates).
+    \item \textbf{Large $t_w$ (I/O or network), fixed cap.:} CF, Morton, Vacuum, CQF, VQF (or static Fuse/Ribbon) win.
+    \item \textbf{Mandatory \Rone{} + \Rtwo:} excludes semi-static BFs --- benchmark dynamic fingerprint tables on target HW.
+  \end{enumerate}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% B4: Cuckoo & Quotient Complexity Snapshot
+% -----------------------------------------------------------------------------
+\begin{frame}{Backup B4: Cuckoo, Quotient \& Unified Complexity Snapshot}
+  \scriptsize
+  \renewcommand{\arraystretch}{1.20}
+  \begin{tabularx}{\textwidth}{@{}l l l l L@{}}
+    \toprule
+    \textbf{Filter} & \textbf{Insert} & \textbf{Query / Delete} & \textbf{Max Exp.} & \textbf{Space (bits / element)} \\
+    \midrule
+    Cuckoo (CF, $b=4$) & $\mathcal{O}(1)$ exp. & $\mathcal{O}(1)$ (2 bk.) & $0$ & $f/\alpha$ (or $(f-1)/\alpha$ semi-sort; $\alpha\approx 0.95$) \\
+    Morton / Vacuum & $\mathcal{O}(1)$ exp. & $\mathcal{O}(1)$ (1--2 bk.) & $0$ & Compressed / semi-sorted ($\alpha\approx 0.95$) \\
+    DCF ($c$ sub-CFs) & $\mathcal{O}(1)$ exp. & $\mathcal{O}(c)$ w.c. & $\infty$ & $f/\alpha$ (FPR grows w/ $c$) \\
+    LDCF ($c$ leaves) & $\mathcal{O}(1)$ exp. & $\mathcal{O}(\lg c)$ path & $\le f$ prefix & $(f-\mathrm{depth})/\alpha$ \\
+    \cand\ Bamboo & $\mathcal{O}(1)$ amort. & $\mathcal{O}(1)$ exp. & Hash/FP-lim. & $f/\alpha + \text{overflow ptrs}$ \\
+    \midrule
+    QF / CQF & $\mathcal{O}(1)$ exp. & $\mathcal{O}(1)$ exp. & $r$ & $(3+r)/\alpha$ \; / \; $(2.125+r)/\alpha$ \\
+    VQF & $\mathcal{O}(1)$ (1 line) & $\mathcal{O}(1)$ (2 lines) & $0$ & $(2.914+r)/\alpha$ ($\alpha \approx 0.93$) \\
+    \cand\ InfiniFilter & $\mathcal{O}(1)$ amort. & $\mathcal{O}(\lg N/F)$ & $2^F$ / $\infty$ & $\approx (2.125\text{--}3+F)/\alpha$ (+ age) \\
+    \cand\ Aleph Filter & $\mathcal{O}(1)$ amort. & $\mathcal{O}(1)$ exp.\ / amort. & $2^F$ / $\infty$ & Base + dup./aux.\ (near-static pred.) \\
+    \cand\ DFF & $\mathcal{O}(1)$ amort. & $\mathcal{O}(1)$ (base) & $\infty$ & Base + LUT + FP growth \\
+    \bottomrule
+  \end{tabularx}
+  \vspace{6pt}
+  {\tiny\color{mutedGray}Summary extracted from the full literature tables in Section~2. Deletions assume previously inserted elements only.}
+\end{frame}
+
+\end{document}
